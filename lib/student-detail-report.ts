@@ -200,3 +200,30 @@ export function buildDetailedReport(input: { events: ReportEvent[]; catalog: Map
     coverage: { events: events.length, withObjective },
   }
 }
+
+export interface DetailedReportPayload {
+  student: { name: string | null; school: string | null; grade: string | null; classNumber: string | null; targetExam: string | null }
+  generatedAt: string
+  truncated: boolean
+  report: DetailedReport
+}
+
+export interface WeekSlot { label: string; pct: number | null; ss: number }
+
+/** Haftalık noktaları kesintisiz hafta eksenine açar: veri olmayan haftalar `null` kalır (sıfır gibi çizilmez). */
+export function expandWeeks(points: TrendPoint[], maxWeeks = 52): WeekSlot[] {
+  if (points.length === 0) return []
+  const day = 86_400_000
+  const byLabel = new Map(points.map(point => [point.label, point]))
+  const first = Date.parse(`${points[0].label}T00:00:00Z`)
+  const last = Date.parse(`${points[points.length - 1].label}T00:00:00Z`)
+  const span = Math.round((last - first) / (7 * day)) + 1
+  if (!Number.isFinite(span) || span > maxWeeks) return points.map(point => ({ label: point.label, pct: point.pct, ss: point.ss }))
+  const slots: WeekSlot[] = []
+  for (let i = 0; i < span; i++) {
+    const label = new Date(first + i * 7 * day).toISOString().slice(0, 10)
+    const point = byLabel.get(label)
+    slots.push({ label, pct: point ? point.pct : null, ss: point ? point.ss : 0 })
+  }
+  return slots
+}

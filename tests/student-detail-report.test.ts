@@ -66,3 +66,11 @@ test('boş veri hata vermez', () => {
   assert.equal(report.score, null)
   assert.deepEqual(report.priority1, [])
 })
+
+test('expandWeeks eksik haftaları sıfır yapmadan null bırakır', async () => {
+  const { expandWeeks } = await import('../lib/student-detail-report')
+  const slots = expandWeeks([{ label: '2026-09-07', pct: 40, ss: 10 }, { label: '2026-09-28', pct: 0, ss: 5 }])
+  assert.deepEqual(slots.map(s => s.label), ['2026-09-07', '2026-09-14', '2026-09-21', '2026-09-28'])
+  assert.deepEqual(slots.map(s => s.pct), [40, null, null, 0])
+  assert.deepEqual(expandWeeks([]), [])
+})
