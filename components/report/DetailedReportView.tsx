@@ -177,7 +177,7 @@ export default function DetailedReportView({ data }: { data: DetailedReportPaylo
           <div className="rp-cards">
             <div className="rp-card"><span>Çalışma</span><strong>{int(report.totals.sessions)}</strong></div>
             <div className="rp-card"><span>Çözülen soru</span><strong>{int(report.totals.ss)}</strong></div>
-            <div className="rp-card"><span>Tahmini puan</span><strong>{report.score ? num(report.score.current) : missing}</strong>{!report.score && <small>Yeterli LGS ders verisi yok</small>}</div>
+            <div className="rp-card"><span>Tahmini puan</span><strong>{report.score ? num(report.score.current) : missing}</strong>{!report.score && <small>Puan yalnızca LGS hedefli öğrenciler için hesaplanır</small>}</div>
           </div>
           <h2>Derslere bir bakış</h2>
           <p>Her satırda net / çözülen soru ve başarı yüzdesi gösterilir. Başarı = net ÷ soru sayısı.</p>

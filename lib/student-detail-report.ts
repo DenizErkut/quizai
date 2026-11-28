@@ -74,7 +74,7 @@ function weekLabel(iso: string): string {
   return start.toISOString().slice(0, 10)
 }
 
-export function buildDetailedReport(input: { events: ReportEvent[]; catalog: Map<string, CatalogEntry>; lgsExams?: LgsExamRow[]; grade?: string | null }): DetailedReport {
+export function buildDetailedReport(input: { events: ReportEvent[]; catalog: Map<string, CatalogEntry>; lgsExams?: LgsExamRow[]; grade?: string | null; targetExam?: string | null }): DetailedReport {
   const events = input.events.filter(event => event.result === 'correct' || event.result === 'incorrect' || event.result === 'skipped')
   const subjectOf = (event: ReportEvent) => (event.subject || 'Diğer').trim() || 'Diğer'
 
@@ -137,7 +137,9 @@ export function buildDetailedReport(input: { events: ReportEvent[]; catalog: Map
     slots.set(key, slot)
   }
   const weighted = [...slots.values()].filter(slot => slot.tally.ss >= 10)
-  const pointsEnabled = middleSchool && weighted.length >= 3
+  // Puan/projeksiyon yalnızca LGS'ye hazırlanan öğrenci için anlamlıdır: 8. sınıf veya hedef sınav olarak LGS seçilmiş olmalı.
+  const lgsTrack = gradeNumber === 8 || foldSubject(input.targetExam) === 'lgs'
+  const pointsEnabled = middleSchool && lgsTrack && weighted.length >= 3
   const totalWeight = weighted.reduce((sum, slot) => sum + slot.coef * slot.perExam, 0)
   const pointsPerNetOf = (subject: string): { perNet: number; exams: number } | null => {
     if (!pointsEnabled) return null
@@ -203,7 +205,7 @@ export function buildDetailedReport(input: { events: ReportEvent[]; catalog: Map
       pointsEnabled, kpUnit: pointsEnabled ? 'puan' : 'net', subjectsWithData,
       note: pointsEnabled
         ? `Puanlar, çözdüğün sorulardan LGS ağırlıklarıyla (Türkçe/Matematik/Fen ×4, diğer dersler ×1) hesaplanan tahminidir; ${subjectsWithData}/6 ders verisiyle normalize edilmiştir. Resmî sınav puanı değildir.`
-        : 'Puan tahmini için ortaokul düzeyinde en az 3 LGS dersinde (ders başına ≥10 soru) veri gerekir; bu yüzden kayıp değerler net cinsindendir.',
+        : 'Puan tahmini yalnızca LGS hedefi olan veya 8. sınıf öğrencileri için, en az 3 LGS dersinde (ders başına ≥10 soru) veriyle hesaplanır; bu rapor için kayıp değerler net cinsindendir.',
     },
     totals: { ...finish(totalsTally), sessions: bySession.size, from, to },
     subjects, score, sessions,

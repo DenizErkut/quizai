@@ -48,7 +48,7 @@ test('3 LGS dersiyle puan 100–500 arasında, öncelik listeleri toplam kaybı 
     ...many('Fen Bilimleri', 'Kuvvet ve Enerji', 10, 25, 5), ...many('Fen Bilimleri', 'Uzay', 30, 5, 5),
     ...many('Türkçe', 'Paragraf', 35, 5, 0),
   ]
-  const report = buildDetailedReport({ events, catalog: new Map(), grade: '7. sınıf' })
+  const report = buildDetailedReport({ events, catalog: new Map(), grade: '7. sınıf', targetExam: 'LGS' })
   assert.ok(report.score)
   assert.ok(report.score!.current >= 100 && report.score!.current <= 500)
   assert.ok(report.score!.priority1 > report.score!.current)
@@ -80,10 +80,20 @@ test('Sosyal Bilgiler ve İnkılap tek LGS sosyal yuvası sayılır (çift ağı
     ...many('Matematik', 'A', 20, 0, 0), ...many('Fen Bilimleri', 'B', 20, 0, 0), ...many('Türkçe', 'C', 20, 0, 0),
     ...many('Sosyal Bilgiler', 'D', 6, 0, 0), ...many('T.C. İnkılap Tarihi ve Atatürkçülük', 'E', 6, 0, 0),
   ]
-  const report = buildDetailedReport({ events, catalog: new Map(), grade: '7. sınıf' })
+  const report = buildDetailedReport({ events, catalog: new Map(), grade: '7. sınıf', targetExam: 'LGS' })
   assert.equal(report.scoring.subjectsWithData, 4, '3 ders + 1 sosyal yuva')
   assert.equal(report.score!.current, 500, 'tam başarıda 500')
   // Matematik: 1 net = 400 × 4 / (4×20×3 + 10) = 400×4/250 puan; kayıp yok → 0
   const math = report.subjects.find(s => s.subject === 'Matematik')!
   assert.equal(math.lostPoints, 0)
+})
+
+test('LGS hedefi olmayan 5–7. sınıf öğrencisine puan/projeksiyon üretilmez; kayıp net cinsindendir', () => {
+  const events = [...many('Matematik', 'A', 20, 5, 0), ...many('Fen Bilimleri', 'B', 20, 5, 0), ...many('Türkçe', 'C', 20, 5, 0)]
+  for (const target of [null, 'yok', 'TYT_AYT']) {
+    const report = buildDetailedReport({ events, catalog: new Map(), grade: 'ortaokul 6. sınıf', targetExam: target })
+    assert.equal(report.score, null)
+    assert.equal(report.scoring.kpUnit, 'net')
+  }
+  assert.ok(buildDetailedReport({ events, catalog: new Map(), grade: 'ortaokul 8. sinif' }).score, '8. sınıf için puan hesaplanır')
 })
