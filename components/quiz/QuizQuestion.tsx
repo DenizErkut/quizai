@@ -4,6 +4,7 @@ import { useT } from '@/lib/i18n/I18nProvider'
 import MathText from '@/components/MathText'
 import { plainMathText } from '@/lib/math-text'
 import { DIFFICULTIES, type Question } from '@/lib/quiz-constants'
+import { shouldShowPassage } from '@/lib/passage-reference'
 
 type ParsedInlineTable = {
   before: string
@@ -130,8 +131,10 @@ export default function QuizQuestion({
   // kalmıyor ama kaynağa erişimi de kaybetmiyor.
   const passageFirstIndex = new Map<string, number>()
   questions.forEach((qq, i) => {
-    if (qq.passage && !passageFirstIndex.has(qq.passage)) passageFirstIndex.set(qq.passage, i)
+    if (qq.passage && shouldShowPassage(qq) && !passageFirstIndex.has(qq.passage)) passageFirstIndex.set(qq.passage, i)
   })
+  // Soru metne atıf yapmıyorsa (genel bilgi) kaynak metin kutusu hiç gösterilmez.
+  const showPassage = shouldShowPassage(q)
   const passageOrigin = q.passage ? passageFirstIndex.get(q.passage) : undefined
   const isFirstPassageOccurrence = passageOrigin === current
   const inlineTable = parseInlineMarkdownTable(q.q)
@@ -190,7 +193,7 @@ export default function QuizQuestion({
               bildirimiyle bulunan hata: kaynak metin öğrenciye hiç
               gösterilmiyordu. Artık generate-quiz'in kullandığı GERÇEK metin
               (MEB kaynağı veya öğrencinin yüklediği dosya) burada gösteriliyor. */}
-          {q.passage && (
+          {showPassage && q.passage && (
             <details open={isFirstPassageOccurrence} style={{ marginBottom: '1.25rem', borderRadius: '10px', border: '1px solid var(--border)', background: 'var(--bg2)', padding: '10px 14px' }}>
               <summary style={{ cursor: 'pointer', fontSize: '12px', fontWeight: 700, color: 'var(--primary)', userSelect: 'none' }}>
                 {t('📖 Kaynak Metin')}{!isFirstPassageOccurrence && passageOrigin !== undefined && t(" (Soru {n}'de gösterildi — tekrar okumak için aç)", { n: passageOrigin + 1 })}
