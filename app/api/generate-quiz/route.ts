@@ -1,3 +1,4 @@
+import { stemReferencesPassage } from '@/lib/passage-reference'
 import { CLAUDE_SONNET, SONNET_PARAMS, responseText, sonnetTokens } from '@/lib/claude-models'
 import { gateTeacherFeature } from '@/lib/teacher-access'
 import { after, NextRequest, NextResponse } from 'next/server'
@@ -1462,6 +1463,11 @@ function questionReferencesPassage(q, passage: string, passageWords: Set<string>
   return overlap >= 2
 }
 
+// MEB kaynaklı pasaj yalnızca soru kökü metne atıf yapıyorsa eklenir; öğrencinin yüklediği dosya pasajı korunur.
+function passageShownFor(q: { q?: string }, fromUploadedFile: boolean): boolean {
+  return fromUploadedFile || stemReferencesPassage(q.q)
+}
+
 export async function POST(req: NextRequest) {
   // 29 Ağustos 2026 — soru sayısı tamamlama turları (aşağıda) 4 tura
   // çıkarıldı; her tur birkaç saniye sürebildiği için, Vercel'in
@@ -2868,7 +2874,7 @@ export async function POST(req: NextRequest) {
     if (sourcePassage) {
       const passageWords = extractMeaningfulWords(sourcePassage)
       questions = questions.map((q) =>
-        questionReferencesPassage(q, sourcePassage, passageWords)
+        questionReferencesPassage(q, sourcePassage, passageWords) && passageShownFor(q, Boolean(fileContent && fileContent.trim()))
           ? { ...q, passage: sourcePassage, passageKind: fileContent && fileContent.trim() ? 'file' : 'meb' }
           : q
       )
@@ -3116,7 +3122,7 @@ export async function POST(req: NextRequest) {
         const fbFinal = balanceAnswerPositions(sourcePassage
           ? fbQuestions.map((q) => {
               const passageWords = extractMeaningfulWords(sourcePassage)
-              return questionReferencesPassage(q, sourcePassage, passageWords) ? { ...q, passage: sourcePassage } : q
+              return questionReferencesPassage(q, sourcePassage, passageWords) && stemReferencesPassage(q.q) ? { ...q, passage: sourcePassage } : q
             })
           : fbQuestions)
         return NextResponse.json({ questions: fbFinal, sessionId: crypto.randomUUID() })

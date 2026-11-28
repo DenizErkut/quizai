@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { useT } from '@/lib/i18n/I18nProvider'
 import { intlLocale } from '@/lib/i18n/core'
+import { shouldShowPassage } from '@/lib/passage-reference'
 
 export default function SessionDetailPage() {
   const { t, locale } = useT()
@@ -146,7 +147,7 @@ export default function SessionDetailPage() {
                       {i + 1}. <MathText text={q.q} />
                     </p>
                   </div>
-                  {q.passage && (
+                  {q.passage && shouldShowPassage(q) && (
                     <details style={{ marginBottom: '10px', marginLeft: '26px', borderRadius: '9px', border: '1px solid var(--border)', background: 'var(--bg)', padding: '8px 12px' }}>
                       <summary style={{ cursor: 'pointer', fontSize: '11px', fontWeight: 700, color: 'var(--primary)', userSelect: 'none' }}>
                         {t('📖 Kaynak Metin')}
