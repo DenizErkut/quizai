@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
+import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { resolveIdentities } from '@/lib/identity/resolve-client'
 import ReportsHub from '@/components/ReportsHub'
@@ -434,6 +435,10 @@ function ParentContent() {
                 </button>
               </div>
             )}
+
+            <div style={{ margin: '0 0 1rem', textAlign: 'center' }}>
+              <Link href={`/report/detail?studentId=${encodeURIComponent(selected.child_id)}`} className="btn btn-primary">{tr('📄 Detaylı rapor hazırla')}</Link>
+            </div>
 
             {/* Madde 7: rıza durumu görünürlüğü (salt-okunur) */}
             <ChildConsentStatus childId={selected.child_id} />

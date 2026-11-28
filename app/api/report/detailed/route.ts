@@ -1,11 +1,11 @@
 // Öğrenci detaylı performans raporu: GET /api/report/detailed[?studentId=...]
-// Erişim: öğrencinin kendisi, bağlı veli veya öğrencinin sınıfının (onaylı) öğretmeni. Kimlik bilgisi TR-PG'den yalnızca rapor sahibine/yetkiliye gösterilir.
+// Erişim: öğrencinin kendisi, bağlı veli, öğrencinin sınıfının (onaylı) öğretmeni veya aynı kurumun yöneticisi. Kimlik bilgisi TR-PG'den yalnızca rapor sahibine/yetkiliye gösterilir.
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server-create-client'
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { getIdentityBySupabaseId } from '@/lib/identity/client'
-import { studentInTeacherClassrooms } from '@/lib/teacher-scope'
+import { canViewStudentReport } from '@/lib/report-access'
 import { buildDetailedReport, type CatalogEntry, type LgsExamRow, type ReportEvent } from '@/lib/student-detail-report'
 
 export const dynamic = 'force-dynamic'
@@ -20,20 +20,11 @@ async function getAuthUser() {
   return user
 }
 
-async function canView(viewerId: string, studentId: string): Promise<boolean> {
-  if (viewerId === studentId) return true
-  const { data: link } = await db.from('parent_children').select('child_id').eq('parent_id', viewerId).eq('child_id', studentId).maybeSingle()
-  if (link) return true
-  const { data: teacher } = await db.from('teachers').select('id, approved').eq('user_id', viewerId).maybeSingle()
-  if (teacher?.approved && await studentInTeacherClassrooms(db, teacher.id, studentId)) return true
-  return false
-}
-
 export async function GET(req: NextRequest) {
   const user = await getAuthUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const studentId = new URL(req.url).searchParams.get('studentId') || user.id
-  if (!(await canView(user.id, studentId))) return NextResponse.json({ error: 'Bu öğrencinin raporuna erişimin yok.' }, { status: 403 })
+  if (!(await canViewStudentReport(db, user.id, studentId))) return NextResponse.json({ error: 'Bu öğrencinin raporuna erişimin yok.' }, { status: 403 })
 
   const events: ReportEvent[] = []
   for (let from = 0; from < MAX_EVENTS; from += 1000) {
