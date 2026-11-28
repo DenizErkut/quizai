@@ -122,15 +122,28 @@ export function buildDetailedReport(input: { events: ReportEvent[]; catalog: Map
   // ── Puan: LGS ağırlıklı tahmin (yalnızca ortaokul 5–8 ve en az 3 LGS dersi verisi varsa) ──
   const gradeNumber = Number(((input.grade || '').match(/(\d{1,2})/) || [])[1])
   const middleSchool = gradeNumber >= 5 && gradeNumber <= 8
-  const weighted = [...bySubject.entries()].map(([subject, tally]) => ({ subject, tally, weight: lgsWeight(subject) })).filter(item => item.weight && item.tally.ss >= 10)
+  // LGS'de tek bir sosyal ders yuvası vardır: Sosyal Bilgiler (5–7) ile İnkılap Tarihi aynı yuvada birleştirilir (çift ağırlık verilmez).
+  const slotKey = (subject: string): string => {
+    const key = foldSubject(subject)
+    return key.startsWith('sosyal bilgiler') || key.includes('inkilap') ? 'sosyal' : key
+  }
+  const slots = new Map<string, { coef: number; perExam: number; tally: Tally }>()
+  for (const [subject, tally] of bySubject.entries()) {
+    const weight = lgsWeight(subject)
+    if (!weight) continue
+    const key = slotKey(subject)
+    const slot = slots.get(key) || { coef: weight.coef, perExam: weight.perExam, tally: emptyTally() }
+    slot.tally = { ss: slot.tally.ss + tally.ss, d: slot.tally.d + tally.d, y: slot.tally.y + tally.y, b: slot.tally.b + tally.b }
+    slots.set(key, slot)
+  }
+  const weighted = [...slots.values()].filter(slot => slot.tally.ss >= 10)
   const pointsEnabled = middleSchool && weighted.length >= 3
-  const totalWeight = weighted.reduce((sum, item) => sum + item.weight!.coef * item.weight!.perExam, 0)
+  const totalWeight = weighted.reduce((sum, slot) => sum + slot.coef * slot.perExam, 0)
   const pointsPerNetOf = (subject: string): { perNet: number; exams: number } | null => {
     if (!pointsEnabled) return null
-    const weight = lgsWeight(subject)
-    const tally = bySubject.get(subject)
-    if (!weight || !tally || tally.ss < 10) return null
-    return { perNet: ((LGS_MAX_SCORE - LGS_BASE_SCORE) * weight.coef) / totalWeight, exams: tally.ss / weight.perExam }
+    const slot = slots.get(slotKey(subject))
+    if (!slot || slot.tally.ss < 10) return null
+    return { perNet: ((LGS_MAX_SCORE - LGS_BASE_SCORE) * slot.coef) / totalWeight, exams: slot.tally.ss / slot.perExam }
   }
 
   const subjects: SubjectRow[] = [...bySubject.entries()].map(([subject, tally]) => {
@@ -167,7 +180,7 @@ export function buildDetailedReport(input: { events: ReportEvent[]; catalog: Map
 
   let score: DetailedReport['score'] = null
   if (pointsEnabled) {
-    const weightedRate = weighted.reduce((sum, item) => sum + item.weight!.coef * item.weight!.perExam * (Math.max(0, netOf(item.tally)) / item.tally.ss), 0) / totalWeight
+    const weightedRate = weighted.reduce((sum, slot) => sum + slot.coef * slot.perExam * (Math.max(0, netOf(slot.tally)) / slot.tally.ss), 0) / totalWeight
     const current = round2(LGS_BASE_SCORE + (LGS_MAX_SCORE - LGS_BASE_SCORE) * weightedRate)
     score = { current, priority1: round2(Math.min(LGS_MAX_SCORE, current + priority1Total)), priority2: round2(Math.min(LGS_MAX_SCORE, current + priority1Total + priority2Total)) }
   }

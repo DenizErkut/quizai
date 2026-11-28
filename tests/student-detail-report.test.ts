@@ -74,3 +74,16 @@ test('expandWeeks eksik haftaları sıfır yapmadan null bırakır', async () =>
   assert.deepEqual(slots.map(s => s.pct), [40, null, null, 0])
   assert.deepEqual(expandWeeks([]), [])
 })
+
+test('Sosyal Bilgiler ve İnkılap tek LGS sosyal yuvası sayılır (çift ağırlık yok)', () => {
+  const events = [
+    ...many('Matematik', 'A', 20, 0, 0), ...many('Fen Bilimleri', 'B', 20, 0, 0), ...many('Türkçe', 'C', 20, 0, 0),
+    ...many('Sosyal Bilgiler', 'D', 6, 0, 0), ...many('T.C. İnkılap Tarihi ve Atatürkçülük', 'E', 6, 0, 0),
+  ]
+  const report = buildDetailedReport({ events, catalog: new Map(), grade: '7. sınıf' })
+  assert.equal(report.scoring.subjectsWithData, 4, '3 ders + 1 sosyal yuva')
+  assert.equal(report.score!.current, 500, 'tam başarıda 500')
+  // Matematik: 1 net = 400 × 4 / (4×20×3 + 10) = 400×4/250 puan; kayıp yok → 0
+  const math = report.subjects.find(s => s.subject === 'Matematik')!
+  assert.equal(math.lostPoints, 0)
+})
