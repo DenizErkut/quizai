@@ -2,6 +2,7 @@ import type { Entry } from './types'
 
 // Checkout, student report, content issue reporter, onboarding and priority setup modals.
 export const checkoutMiscEntries: Entry[] = [
+  ['📄 Detaylı rapor hazırla', '📄 Generate detailed report', '📄 Detaillierten Bericht erstellen', '📄 Générer le rapport détaillé', '📄 Generar informe detallado', '📄 إنشاء تقرير مفصل'],
   ['Yıllık Gümüş', 'Annual Silver', 'Jahres-Silber', 'Argent annuel', 'Plata anual', 'الفضية السنوية'],
   ['Yıllık Altın', 'Annual Gold', 'Jahres-Gold', 'Or annuel', 'Oro anual', 'الذهبية السنوية'],
   ['Yıllık Platin', 'Annual Platinum', 'Jahres-Platin', 'Platine annuel', 'Platino anual', 'البلاتينية السنوية'],
