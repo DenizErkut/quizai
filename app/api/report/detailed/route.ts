@@ -45,7 +45,7 @@ export async function GET(req: NextRequest) {
 
   const [{ data: profile }, { data: exams }, identity] = await Promise.all([
     db.from('profiles').select('grade,school,class_number,target_exam').eq('id', studentId).maybeSingle(),
-    db.from('exam_sessions').select('completed_at,section_nets,total_net,estimated_score').eq('user_id', studentId).eq('completed', true).order('completed_at', { ascending: true }).limit(20),
+    db.from('exam_sessions').select('completed_at,section_nets,total_net,estimated_score').eq('user_id', studentId).eq('exam_type', 'LGS').eq('completed', true).order('completed_at', { ascending: true }).limit(20),
     getIdentityBySupabaseId(studentId).catch(() => null),
   ])
 
@@ -55,7 +55,7 @@ export async function GET(req: NextRequest) {
     return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || null
   })()
   const grade = profile?.grade || dominantGrade
-  const report = buildDetailedReport({ events, catalog, lgsExams: (exams || []) as LgsExamRow[], grade })
+  const report = buildDetailedReport({ events, catalog, lgsExams: (exams || []) as LgsExamRow[], grade, targetExam: profile?.target_exam || null })
 
   return NextResponse.json({
     student: { name: identity?.full_name || null, school: profile?.school || identity?.institution_name || null, grade, classNumber: profile?.class_number || null, targetExam: profile?.target_exam || null },

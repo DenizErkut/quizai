@@ -74,7 +74,7 @@ function weekLabel(iso: string): string {
   return start.toISOString().slice(0, 10)
 }
 
-export function buildDetailedReport(input: { events: ReportEvent[]; catalog: Map<string, CatalogEntry>; lgsExams?: LgsExamRow[]; grade?: string | null }): DetailedReport {
+export function buildDetailedReport(input: { events: ReportEvent[]; catalog: Map<string, CatalogEntry>; lgsExams?: LgsExamRow[]; grade?: string | null; targetExam?: string | null }): DetailedReport {
   const events = input.events.filter(event => event.result === 'correct' || event.result === 'incorrect' || event.result === 'skipped')
   const subjectOf = (event: ReportEvent) => (event.subject || 'Diğer').trim() || 'Diğer'
 
@@ -122,15 +122,30 @@ export function buildDetailedReport(input: { events: ReportEvent[]; catalog: Map
   // ── Puan: LGS ağırlıklı tahmin (yalnızca ortaokul 5–8 ve en az 3 LGS dersi verisi varsa) ──
   const gradeNumber = Number(((input.grade || '').match(/(\d{1,2})/) || [])[1])
   const middleSchool = gradeNumber >= 5 && gradeNumber <= 8
-  const weighted = [...bySubject.entries()].map(([subject, tally]) => ({ subject, tally, weight: lgsWeight(subject) })).filter(item => item.weight && item.tally.ss >= 10)
-  const pointsEnabled = middleSchool && weighted.length >= 3
-  const totalWeight = weighted.reduce((sum, item) => sum + item.weight!.coef * item.weight!.perExam, 0)
+  // LGS'de tek bir sosyal ders yuvası vardır: Sosyal Bilgiler (5–7) ile İnkılap Tarihi aynı yuvada birleştirilir (çift ağırlık verilmez).
+  const slotKey = (subject: string): string => {
+    const key = foldSubject(subject)
+    return key.startsWith('sosyal bilgiler') || key.includes('inkilap') ? 'sosyal' : key
+  }
+  const slots = new Map<string, { coef: number; perExam: number; tally: Tally }>()
+  for (const [subject, tally] of bySubject.entries()) {
+    const weight = lgsWeight(subject)
+    if (!weight) continue
+    const key = slotKey(subject)
+    const slot = slots.get(key) || { coef: weight.coef, perExam: weight.perExam, tally: emptyTally() }
+    slot.tally = { ss: slot.tally.ss + tally.ss, d: slot.tally.d + tally.d, y: slot.tally.y + tally.y, b: slot.tally.b + tally.b }
+    slots.set(key, slot)
+  }
+  const weighted = [...slots.values()].filter(slot => slot.tally.ss >= 10)
+  // Puan/projeksiyon yalnızca LGS'ye hazırlanan öğrenci için anlamlıdır: 8. sınıf veya hedef sınav olarak LGS seçilmiş olmalı.
+  const lgsTrack = gradeNumber === 8 || foldSubject(input.targetExam) === 'lgs'
+  const pointsEnabled = middleSchool && lgsTrack && weighted.length >= 3
+  const totalWeight = weighted.reduce((sum, slot) => sum + slot.coef * slot.perExam, 0)
   const pointsPerNetOf = (subject: string): { perNet: number; exams: number } | null => {
     if (!pointsEnabled) return null
-    const weight = lgsWeight(subject)
-    const tally = bySubject.get(subject)
-    if (!weight || !tally || tally.ss < 10) return null
-    return { perNet: ((LGS_MAX_SCORE - LGS_BASE_SCORE) * weight.coef) / totalWeight, exams: tally.ss / weight.perExam }
+    const slot = slots.get(slotKey(subject))
+    if (!slot || slot.tally.ss < 10) return null
+    return { perNet: ((LGS_MAX_SCORE - LGS_BASE_SCORE) * slot.coef) / totalWeight, exams: slot.tally.ss / slot.perExam }
   }
 
   const subjects: SubjectRow[] = [...bySubject.entries()].map(([subject, tally]) => {
@@ -167,7 +182,7 @@ export function buildDetailedReport(input: { events: ReportEvent[]; catalog: Map
 
   let score: DetailedReport['score'] = null
   if (pointsEnabled) {
-    const weightedRate = weighted.reduce((sum, item) => sum + item.weight!.coef * item.weight!.perExam * (Math.max(0, netOf(item.tally)) / item.tally.ss), 0) / totalWeight
+    const weightedRate = weighted.reduce((sum, slot) => sum + slot.coef * slot.perExam * (Math.max(0, netOf(slot.tally)) / slot.tally.ss), 0) / totalWeight
     const current = round2(LGS_BASE_SCORE + (LGS_MAX_SCORE - LGS_BASE_SCORE) * weightedRate)
     score = { current, priority1: round2(Math.min(LGS_MAX_SCORE, current + priority1Total)), priority2: round2(Math.min(LGS_MAX_SCORE, current + priority1Total + priority2Total)) }
   }
@@ -190,7 +205,7 @@ export function buildDetailedReport(input: { events: ReportEvent[]; catalog: Map
       pointsEnabled, kpUnit: pointsEnabled ? 'puan' : 'net', subjectsWithData,
       note: pointsEnabled
         ? `Puanlar, çözdüğün sorulardan LGS ağırlıklarıyla (Türkçe/Matematik/Fen ×4, diğer dersler ×1) hesaplanan tahminidir; ${subjectsWithData}/6 ders verisiyle normalize edilmiştir. Resmî sınav puanı değildir.`
-        : 'Puan tahmini için ortaokul düzeyinde en az 3 LGS dersinde (ders başına ≥10 soru) veri gerekir; bu yüzden kayıp değerler net cinsindendir.',
+        : 'Puan tahmini yalnızca LGS hedefi olan veya 8. sınıf öğrencileri için, en az 3 LGS dersinde (ders başına ≥10 soru) veriyle hesaplanır; bu rapor için kayıp değerler net cinsindendir.',
     },
     totals: { ...finish(totalsTally), sessions: bySession.size, from, to },
     subjects, score, sessions,
@@ -199,4 +214,31 @@ export function buildDetailedReport(input: { events: ReportEvent[]; catalog: Map
     units, priority1, priority2, priority1Total, priority2Total, objectives, lgsExams,
     coverage: { events: events.length, withObjective },
   }
+}
+
+export interface DetailedReportPayload {
+  student: { name: string | null; school: string | null; grade: string | null; classNumber: string | null; targetExam: string | null }
+  generatedAt: string
+  truncated: boolean
+  report: DetailedReport
+}
+
+export interface WeekSlot { label: string; pct: number | null; ss: number }
+
+/** Haftalık noktaları kesintisiz hafta eksenine açar: veri olmayan haftalar `null` kalır (sıfır gibi çizilmez). */
+export function expandWeeks(points: TrendPoint[], maxWeeks = 52): WeekSlot[] {
+  if (points.length === 0) return []
+  const day = 86_400_000
+  const byLabel = new Map(points.map(point => [point.label, point]))
+  const first = Date.parse(`${points[0].label}T00:00:00Z`)
+  const last = Date.parse(`${points[points.length - 1].label}T00:00:00Z`)
+  const span = Math.round((last - first) / (7 * day)) + 1
+  if (!Number.isFinite(span) || span > maxWeeks) return points.map(point => ({ label: point.label, pct: point.pct, ss: point.ss }))
+  const slots: WeekSlot[] = []
+  for (let i = 0; i < span; i++) {
+    const label = new Date(first + i * 7 * day).toISOString().slice(0, 10)
+    const point = byLabel.get(label)
+    slots.push({ label, pct: point ? point.pct : null, ss: point ? point.ss : 0 })
+  }
+  return slots
 }
