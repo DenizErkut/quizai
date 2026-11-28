@@ -108,7 +108,7 @@ function DetailInner() {
   return (
     <main style={{ minHeight: '100vh', background: 'var(--bg)', padding: '1rem' }}>
       <div className="no-print" style={{ maxWidth: 900, margin: '0 auto 12px', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        <Link href="/report" className="btn btn-sm">← Rapora dön</Link>
+        {studentId ? <button className="btn btn-sm" onClick={() => router.back()}>← Geri dön</button> : <Link href="/report" className="btn btn-sm">← Rapora dön</Link>}
         <button className="btn btn-sm btn-primary" onClick={() => printPage({ orientation: 'portrait' })}>🖨️ Yazdır / PDF olarak kaydet</button>
       </div>
       <div data-print-content data-print-title="Pratium Detaylı Öğrenci Raporu" style={{ maxWidth: 900, margin: '0 auto', background: '#fff', color: '#222', padding: '1.25rem', borderRadius: 12 }}>

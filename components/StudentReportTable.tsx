@@ -1,5 +1,6 @@
 'use client'
 import { useState, useEffect, useCallback } from 'react'
+import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { printPage } from '@/lib/print-page'
 import { gradeLabel } from '@/lib/i18n/grade'
@@ -110,6 +111,7 @@ export default function StudentReportTable({ fetchEndpoint }: { fetchEndpoint: s
               <th style={{ ...th, color: 'var(--accent)' }}>{tr('Pratium Ort. %')}</th>
               <th style={{ ...th, color: 'var(--accent)' }}>{tr('Test Sayısı')}</th>
               <th style={{ ...th, color: 'var(--accent)' }}>{tr('🔥 Streak')}</th>
+              <th style={th}>{tr('📄 Detaylı rapor')}</th>
             </tr>
           </thead>
           <tbody>
@@ -125,6 +127,7 @@ export default function StudentReportTable({ fetchEndpoint }: { fetchEndpoint: s
                 </td>
                 <td style={td}>{s.pratium.totalTests}</td>
                 <td style={td}>{s.pratium.streak}</td>
+                <td style={td}><Link href={`/report/detail?studentId=${encodeURIComponent(s.id)}`} style={{ color: 'var(--accent)', fontWeight: 600 }}>{tr('Raporu aç')}</Link></td>
               </tr>
             ))}
           </tbody>

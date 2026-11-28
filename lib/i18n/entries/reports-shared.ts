@@ -4,6 +4,8 @@ import type { Entry } from './types'
 // subject performance chart tooltip, verified-learning metrics. Student names, topics, evidence text from the server
 // (metrics note) and server errors stay as provided.
 export const reportsSharedEntries: Entry[] = [
+  ['📄 Detaylı rapor', '📄 Detailed report', '📄 Detaillierter Bericht', '📄 Rapport détaillé', '📄 Informe detallado', '📄 تقرير مفصل'],
+  ['Raporu aç', 'Open report', 'Bericht öffnen', 'Ouvrir le rapport', 'Abrir informe', 'فتح التقرير'],
   ['Rapor yüklenemedi.', 'The report could not be loaded.', 'Der Bericht konnte nicht geladen werden.', 'Impossible de charger le rapport.', 'No se pudo cargar el informe.', 'تعذّر تحميل التقرير.'],
   ['Öğrenci Raporları', 'Student reports', 'Schülerberichte', 'Rapports des élèves', 'Informes de estudiantes', 'تقارير الطلاب'],
   ['Ders Bazlı Rapor', 'Report by subject', 'Bericht nach Fach', 'Rapport par matière', 'Informe por asignatura', 'تقرير حسب المادة'],

@@ -89,6 +89,10 @@ export default function TeacherReportPage() {
               </div>
             </div>
 
+            <div style={{ marginBottom: '1rem' }}>
+              <Link href={`/report/detail?studentId=${encodeURIComponent(selectedStudent.student_id)}`} className="btn btn-primary">{tr('📄 Detaylı rapor hazırla')}</Link>
+            </div>
+
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px', marginBottom: '1rem' }}>
               {[
                 { label: tr('Toplam Test'), value: selectedStudent.totalTests },
