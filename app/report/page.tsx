@@ -72,6 +72,10 @@ export default function StudentReportPage() {
       <PageHeader title={tr('Kişisel Raporum')} subtitle={tr('Gelişimini, güçlü yönlerini ve sıradaki adımını gör')} icon="📊" backHref="/dashboard" backLabel={tr('Panele dön')} stats={[{label:tr('Test'),value:stats.totalTests},{label:tr('Ortalama'),value:`%${stats.avgPct}`},{label:tr('Seri'),value:tr('{n} gün',{n:streak.current_streak})}]} />
       <div style={{ maxWidth: '1040px', margin: '0 auto', padding: '1.5rem' }}>
 
+        <div style={{ marginBottom: '1.25rem', display: 'flex', justifyContent: 'flex-end' }}>
+          <Link href="/report/detail" className="btn btn-primary">{tr('📄 Detaylı rapor hazırla')}</Link>
+        </div>
+
         {/* Streak banner */}
         <div style={{ display: 'flex', gap: '10px', marginBottom: '1.25rem', padding: '12px 16px', borderRadius: '14px', background: 'linear-gradient(135deg, rgba(8,36,101,0.06), rgba(30,207,184,0.06))', border: '1px solid var(--border)' }}>
           <span style={{ fontSize: '24px' }}>🔥</span>
