@@ -26,7 +26,14 @@ export default function OpenEndedTopicSourceManager() {
     if (response.ok) setSources((await response.json()).sources || [])
   }, [authHeader])
 
-  useEffect(() => { void load() }, [load])
+  useEffect(() => {
+    let active = true
+    ;(async () => {
+      const response = await fetch('/api/admin/open-ended-topic-sources', { headers: await authHeader(), cache: 'no-store' })
+      if (active && response.ok) setSources((await response.json()).sources || [])
+    })()
+    return () => { active = false }
+  }, [authHeader])
 
   const suggestions = defaultOpenEndedSubjects(String(meta.gradeNumber) as OpenEndedGradeKey)[meta.subject] || []
 
