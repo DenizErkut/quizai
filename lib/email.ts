@@ -1,4 +1,4 @@
-// Resend ile işlem e-postası gönderimi. Anahtar yalnızca sunucuda okunur; gövde/şifre günlüğe yazılmaz.
+// Resend ile işlem e-postası gönderimi. Gönderen: doğrulanmış alan adı pratium.com (EMAIL_FROM ile değiştirilebilir). Anahtar yalnızca sunucuda okunur; gövde/şifre günlüğe yazılmaz.
 export async function sendResendEmail(params: { from?: string; to: string; subject: string; html: string }): Promise<boolean> {
   const key = process.env.RESEND_API_KEY
   if (!key) {
@@ -9,7 +9,7 @@ export async function sendResendEmail(params: { from?: string; to: string; subje
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-      body: JSON.stringify({ from: params.from || 'Pratium <info@pratium.com.tr>', to: [params.to], subject: params.subject, html: params.html }),
+      body: JSON.stringify({ from: params.from || process.env.EMAIL_FROM || 'Pratium <noreply@pratium.com>', to: [params.to], subject: params.subject, html: params.html }),
     })
     if (!res.ok) {
       // Resend'in hata gövdesi (ad + ileti) tanı için günlüğe yazılır; anahtar/alıcı içermez.
