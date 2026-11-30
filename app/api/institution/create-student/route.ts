@@ -15,6 +15,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { randomInt } from 'node:crypto'
 import { createClient } from '@/lib/supabase/server-create-client'
 import { createIdentity, updateIdentity } from '@/lib/identity/client'
+import { provisionParentForStudent } from '@/lib/parent-auto-account-server'
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -119,5 +120,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Hesap oluşturuldu ama kayıt tamamlanamadı. Lütfen tekrar deneyin.' }, { status: 500 })
   }
 
-  return NextResponse.json({ success: true, email: email.trim(), password })
+  // Veli e-postası girildiyse veli hesabı otomatik açılır ve giriş bilgileri veliye e-postayla gider (hata kayıt sonucunu etkilemez).
+  const parentAccount = parentEmail?.trim()
+    ? (await provisionParentForStudent({ studentId: newUserId, studentName: fullName.trim(), studentEmail: email.trim(), parentEmail })).status
+    : null
+  return NextResponse.json({ success: true, email: email.trim(), password, parentAccount })
 }

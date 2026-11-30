@@ -151,6 +151,7 @@ export default function CompleteProfilePage() {
         age: pending.age,
         role: pending.role,
         parentEmail: pending.parentEmail || undefined,
+        parentPhone: pending.parentPhone || undefined,
         institutionName: pending.studentSchool || undefined,
         kvkkAydinlatma: pending.kvkkAydinlatma,
         kvkkAcikRiza: pending.kvkkAcikRiza,

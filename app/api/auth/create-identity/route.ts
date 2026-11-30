@@ -9,6 +9,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server-create-client'
 import { createIdentity, getIdentityBySupabaseId, recordConsent, updateIdentity, CURRENT_CONSENT_VERSIONS } from '@/lib/identity/client'
 import { normalizeTcKimlikNo, tcKimlikRequired, validateTcKimlikNo } from '@/lib/tc-kimlik'
+import { provisionParentForStudent } from '@/lib/parent-auto-account-server'
 
 export const runtime = 'nodejs'
 
@@ -37,7 +38,7 @@ export async function POST(req: NextRequest) {
 
   const {
     fullName, age, role,
-    parentEmail, institutionName,
+    parentEmail, parentPhone, institutionName,
     kvkkAydinlatma, kvkkAcikRiza, veliOnayi,
     nationalId, country,
   } = body || {}
@@ -86,6 +87,13 @@ export async function POST(req: NextRequest) {
       }
       if (numericAge != null && numericAge < 18 && veliOnayi !== undefined) {
         await recordConsent({ identityId: identity.id, consentType: 'veli_onayi', version: CURRENT_CONSENT_VERSIONS.veli_onayi, granted: !!veliOnayi, ipAddress: ip })
+      }
+
+      // Öğrenci kaydında veli e-postası girildiyse veli hesabı otomatik açılır; giriş bilgileri o adrese e-postayla gider.
+      // Yalnızca kimlik İLK kez oluşturulurken çalışır; kayıt akışını hiçbir koşulda bozmaz.
+      if (role === 'student' && parentEmail && (numericAge == null || numericAge < 18)) {
+        const parentResult = await provisionParentForStudent({ studentId: user.id, studentName: fullName, studentEmail: user.email, parentEmail, parentPhone })
+        console.log('[auth/create-identity] veli hesabı:', parentResult.status, parentResult.emailSent ? '(e-posta gönderildi)' : '')
       }
     }
 
