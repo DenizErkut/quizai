@@ -66,7 +66,17 @@ export async function provisionParentForStudent(input: {
   try {
     const limit = await checkRateLimit(input.studentId, { endpoint: 'parent-auto-account', limit: 3 })
     if (!limit.allowed) return { status: 'failed', emailSent: false }
-    return await provisionParentAccount(realDeps(), input)
+    const result = await provisionParentAccount(realDeps(), input)
+    // Resend ile gönderim başarısız olduysa yedek: Supabase'in kendi e-postasıyla veliye şifre belirleme bağlantısı gider.
+    if (result.status === 'created' && !result.emailSent) {
+      try {
+        const anon = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { persistSession: false, autoRefreshToken: false } })
+        const { error } = await anon.auth.resetPasswordForEmail(String(input.parentEmail).trim().toLowerCase(), { redirectTo: `${process.env.NEXT_PUBLIC_SITE_URL || 'https://pratium.com'}/auth/reset-password` })
+        if (!error) return { ...result, emailSent: true }
+        console.warn('[parent-auto-account] yedek e-posta başarısız:', error.code || 'hata')
+      } catch { /* yedek de başarısızsa hesap yine açık; veli "şifremi unuttum" kullanabilir */ }
+    }
+    return result
   } catch (error) {
     console.error('[parent-auto-account] beklenmeyen hata:', error instanceof Error ? error.message : 'bilinmiyor')
     return { status: 'failed', emailSent: false }
