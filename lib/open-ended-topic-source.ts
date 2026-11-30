@@ -1,6 +1,6 @@
 // Açık Uçlu Serbest Pratik (PDF kaynaklı): PDF metnini parçalara böler, her soru için farklı parça seçer,
 // yapay zekanın döndürdüğü soru listesini doğrular. Saf fonksiyonlar (veritabanı/yapay zekâ yok) → test edilebilir.
-import { normalizeRubricTo100, type ScenarioRubricItem } from './open-ended-scenarios'
+import { normalizeRubricTo100, sanitizeFigureSvg, type ScenarioRubricItem } from './open-ended-scenarios'
 
 export const MAX_PRACTICE_QUESTIONS = 10
 export const MIN_SOURCE_CHARS = 200
@@ -51,7 +51,13 @@ export function pickChunksForQuestions(chunks: string[], count: number, seed = 1
   return Array.from({ length: count }, (_, k) => chunks[order[k % order.length]])
 }
 
-export type PracticeItem = { scenario: string; question: string; rubric: ScenarioRubricItem[] }
+export type PracticeItem = { scenario: string; question: string; rubric: ScenarioRubricItem[]; figureSvg?: string | null }
+
+/** Şekil zorunluluğu: matematik/geometri/coğrafya sorularında şekil şart; fen derslerinde gerekirse çizilir. */
+export function figureRequirement(subject: string, topic = ''): 'required' | 'optional' {
+  const text = normalizeKey(`${subject} ${topic}`)
+  return /matematik|geometri|coğrafya|harita/.test(text) ? 'required' : 'optional'
+}
 
 /** AI çıktısını doğrular: senaryo+soru dolu, rubrik 1–6 kriter, toplam 100'e normalize. Geçersizler elenir. */
 export function validatePracticeItems(raw: unknown, maxItems: number): PracticeItem[] {
@@ -59,7 +65,7 @@ export function validatePracticeItems(raw: unknown, maxItems: number): PracticeI
   const out: PracticeItem[] = []
   for (const entry of list) {
     if (!entry || typeof entry !== 'object') continue
-    const item = entry as { scenario?: unknown; question?: unknown; rubric?: unknown }
+    const item = entry as { scenario?: unknown; question?: unknown; rubric?: unknown; figureSvg?: unknown }
     const scenario = typeof item.scenario === 'string' ? item.scenario.trim().slice(0, 1500) : ''
     const question = typeof item.question === 'string' ? item.question.trim().slice(0, 800) : ''
     const rubricRaw = Array.isArray(item.rubric) ? item.rubric.slice(0, 6) : []
@@ -68,7 +74,7 @@ export function validatePracticeItems(raw: unknown, maxItems: number): PracticeI
       return { criterion: String(c.criterion || '').trim().slice(0, 200), maxPoints: Math.max(1, Math.round(Number(c.maxPoints) || 1)), description: String(c.description || '').trim().slice(0, 600) }
     }).filter(r => r.criterion)
     if (scenario.length < 20 || question.length < 8 || rubric.length < 2) continue
-    out.push({ scenario, question, rubric: normalizeRubricTo100(rubric) })
+    out.push({ scenario, question, rubric: normalizeRubricTo100(rubric), figureSvg: sanitizeFigureSvg(item.figureSvg) })
     if (out.length >= maxItems) break
   }
   return out

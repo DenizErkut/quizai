@@ -28,7 +28,7 @@ export default function AcikUcluPage() {
   // PDF kaynaklı Serbest Pratik: yöneticinin PDF yüklediği ders/konular, soru adedi ve üretilen sorular
   const [sourceTopics, setSourceTopics] = useState<Record<string, string[]>>({})
   const [practiceCount, setPracticeCount] = useState(3)
-  type BatchQuestion = { sessionId: string; scenario: string; question: string; rubric: RubricItem[]; totalPossible: number }
+  type BatchQuestion = { sessionId: string; scenario: string; question: string; rubric: RubricItem[]; totalPossible: number; figureSvg?: string | null }
   const [batchQuestions, setBatchQuestions] = useState<BatchQuestion[]>([])
   const [batching, setBatching] = useState(false)
   const [batchMeta, setBatchMeta] = useState({ subject: '', topic: '' })
@@ -333,7 +333,7 @@ export default function AcikUcluPage() {
       for (const row of open) {
         const res = await fetch(`/api/open-ended/sessions?id=${row.id}`, { headers, cache: 'no-store' })
         const json = await res.json().catch(() => ({}))
-        if (res.ok && json.session) items.push({ sessionId: row.id, scenario: json.session.scenario, question: json.session.question, rubric: json.session.rubric, totalPossible: json.session.total_possible })
+        if (res.ok && json.session) items.push({ sessionId: row.id, scenario: json.session.scenario, question: json.session.question, rubric: json.session.rubric, totalPossible: json.session.total_possible, figureSvg: json.session.figure_svg || null })
       }
       setBatchQuestions(items); setBatchMeta({ subject: subjectName, topic: topicName })
       setBatchPrinting(false)
@@ -341,8 +341,8 @@ export default function AcikUcluPage() {
     } catch { setError(t('Yazdırma görünümü açılamadı.')); setBatchPrinting(false) }
   }
 
-  function solveBatchQuestion(item: { sessionId: string; scenario: string; question: string; rubric: RubricItem[]; totalPossible: number }) {
-    setSessionId(item.sessionId); setScenario(item.scenario); setFigureSvg(null); setFigureImage(null); setTableText(null); setTableValues([]); setCurrentCard(null); setQIndex(0); setQTotal(1)
+  function solveBatchQuestion(item: BatchQuestion) {
+    setSessionId(item.sessionId); setScenario(item.scenario); setFigureSvg(item.figureSvg || null); setFigureImage(null); setTableText(null); setTableValues([]); setCurrentCard(null); setQIndex(0); setQTotal(1)
     setQuestion(item.question); setRubric(item.rubric); setTotalPossible(item.totalPossible); setAnswer(''); setError(''); setStep('question')
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
@@ -355,7 +355,7 @@ export default function AcikUcluPage() {
       const [{ openEndedScenarioSheetHtml, OE_QR_PREFIX }, { printLearningDocument }, own] = await Promise.all([import('@/lib/open-ended-print'), import('@/lib/learning-print'), resolveOwnIdentity(supabase)])
       const title = `${meta.subject} · ${meta.topic}`
       const sheetItems = await Promise.all(items.map(async (item, index) => ({
-        scenario: item.scenario, question: item.question, rubric: item.rubric, sessionId: item.sessionId,
+        scenario: item.scenario, question: item.question, rubric: item.rubric, figureSvg: item.figureSvg, sessionId: item.sessionId,
         code: item.sessionId.replace(/-/g, '').slice(0, 8).toUpperCase(), position: index + 1, total: items.length,
         qrDataUrl: await QRCode.toDataURL(`${OE_QR_PREFIX}${item.sessionId}`, { width: 240, margin: 1 }),
       })))
