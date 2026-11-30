@@ -8,6 +8,7 @@ import { SupabaseClient } from '@supabase/supabase-js'
 import { getTopicMastery } from './mastery'
 import { generateActionSentence } from './parent-action-sentence'
 import { computeWeeklyGrowth, WeeklyGrowth } from './weekly-growth'
+import { EMAIL_FROM } from '@/lib/email'
 
 export interface ChildWeeklySummary {
   name: string
@@ -117,7 +118,7 @@ export async function sendResendEmail(to: string, subject: string, html: string)
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.RESEND_API_KEY}` },
-    body: JSON.stringify({ from: 'Pratium <ozet@pratium.com.tr>', to: [to], subject, html }),
+    body: JSON.stringify({ from: EMAIL_FROM, to: [to], subject, html }),
   })
   return res.ok
 }
