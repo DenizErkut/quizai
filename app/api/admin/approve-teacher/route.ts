@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server-create-client'
 import { getIdentityBySupabaseId } from '@/lib/identity/client'
+import { EMAIL_FROM } from '@/lib/email'
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -15,7 +16,7 @@ async function sendEmail(to: string, subject: string, html: string) {
       'Authorization': `Bearer ${process.env.RESEND_API_KEY}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ from: 'Pratium <info@pratium.com.tr>', to, subject, html }),
+    body: JSON.stringify({ from: EMAIL_FROM, to, subject, html }),
   })
   if (!res.ok) console.error('[sendEmail] failed:', await res.text())
 }
