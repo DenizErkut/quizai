@@ -106,6 +106,7 @@ function RegisterContent() {
   const [kvkkAydinlatma, setKvkkAydinlatma] = useState(false)
   const [kvkkAcikRiza, setKvkkAcikRiza] = useState(false)
   const [veliOnayi, setVeliOnayi] = useState(false)
+  const [parentPhone, setParentPhone] = useState('')
 
   // Öğretmen alanları
   const [school, setSchool] = useState('')
@@ -269,7 +270,7 @@ function RegisterContent() {
           grade, studentSchool: institutionName, classNumber: institutionName ? classNumber.trim() : '',
           department: selectedRole === 'student' ? (resolveDepartmentValue(department, departmentOther) || undefined) : undefined,
           institutionCode: institutionCode.trim(),
-          parentEmail: parentEmail.trim(), phone: studentPhone.trim(),
+          parentEmail: parentEmail.trim(), parentPhone: parentPhone.trim(), phone: studentPhone.trim(),
           nationalId: tcNeeded ? normalizeTcKimlikNo(nationalId) : undefined,
           ...(selectedRole === 'student' ? { country: loc.country, state: loc.state, city: loc.city, postalCode: loc.postalCode, addressLine: loc.addressLine } : {}),
           sellerId: sellerId || undefined,
@@ -287,6 +288,7 @@ function RegisterContent() {
           age: age ? parseInt(age) : undefined,
           role: selectedRole,
           parentEmail: parentEmail.trim() || undefined,
+          parentPhone: parentPhone.trim() || undefined,
           institutionName: institutionName || undefined,
           nationalId: tcNeeded ? normalizeTcKimlikNo(nationalId) : undefined,
           country: selectedRole === 'student' ? loc.country : undefined,
@@ -768,6 +770,12 @@ function RegisterContent() {
                   <label className="field-label">{t('Telefon (Opsiyonel)')}</label>
                   <input className="input" type="tel" placeholder="05xx xxx xx xx" value={studentPhone} onChange={e => setStudentPhone(e.target.value)} />
                 </div>
+              </div>
+              {/* Veli e-postası girilirse veli hesabı otomatik açılır ve giriş bilgileri o adrese gönderilir. */}
+              <div style={{ marginTop: '10px' }}>
+                <label className="field-label">{t('Veli Telefonu (Opsiyonel)')}</label>
+                <input className="input" type="tel" placeholder="05xx xxx xx xx" value={parentPhone} onChange={e => setParentPhone(e.target.value)} />
+                <p style={{ fontSize: '12px', color: 'var(--text3)', marginTop: '6px', lineHeight: 1.5 }}>{t('Veli e-postası girerseniz veli hesabı otomatik açılır ve giriş bilgileri o adrese gönderilir. Adresi doğru yazdığınızdan emin olun.')}</p>
               </div>
             </>
           )}

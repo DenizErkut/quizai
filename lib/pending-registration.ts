@@ -38,6 +38,7 @@ export interface PendingRegistration {
   classNumber?: string
   institutionCode?: string
   parentEmail?: string
+  parentPhone?: string
   phone?: string
   // T.C. Kimlik No: onay e-postasını bekleme süresince (en çok 48 saat) yalnızca bu tarayıcıda durur, kullanılınca silinir.
   nationalId?: string
