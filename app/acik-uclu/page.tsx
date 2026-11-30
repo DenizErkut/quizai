@@ -866,6 +866,18 @@ export default function AcikUcluPage() {
                               {!item.graded_at && <button className="btn btn-sm" onClick={() => openSession(item.id)}>{t('Çöz')}</button>}
                             </div>
                           ))}
+                          {solved > 0 && (() => {
+                            const graded = items.filter(item => item.graded_at)
+                            const earned = graded.reduce((sum, item) => sum + (Number(item.total_earned) || 0), 0)
+                            const possible = graded.reduce((sum, item) => sum + (Number(item.total_possible) || 100), 0)
+                            const average = possible > 0 ? Math.round((earned / possible) * 1000) / 10 : 0
+                            return (
+                              <div style={{ borderTop: '1px dashed var(--border)', marginTop: 2, paddingTop: 6, display: 'grid', gap: 3, fontSize: 12 }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>{t('Toplam')}</span><b>{earned.toLocaleString('tr-TR')}/{possible.toLocaleString('tr-TR')}</b></div>
+                                <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>{t('Ortalama puan')}</span><b style={{ color: '#0a9e90' }}>{average.toLocaleString('tr-TR')}/100</b></div>
+                              </div>
+                            )
+                          })()}
                         </div>
                       )}
                     </div>
