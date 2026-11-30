@@ -87,7 +87,7 @@ export function openEndedScenarioSheetHtml(items: ScenarioSheetItem[], options: 
   const lines = answerLineCount(options.grade)
   const total = (item: PrintableOpenEnded) => item.rubric.reduce((sum, r) => sum + (Number(r.maxPoints) || 0), 0)
   const name = options.studentName ? escapePrintText(options.studentName) : ''
-  return `${SHEET_STYLE}<style>.oe-sheet{break-after:page;position:relative}.oe-sheet:last-child{break-after:auto}.oe-qr{position:absolute;top:0;right:0;width:26mm;height:26mm}.oe-sheet .oe-header{margin-right:30mm}</style>
+  return `${SHEET_STYLE}<style>.oe-sheet{break-after:page;position:relative}.oe-sheet:last-child{break-after:auto}.oe-qr{position:absolute;top:0;right:0;width:26mm;height:26mm}.oe-sheet .oe-meta{padding-right:30mm}.oe-sheet .oe-header{margin-right:30mm}</style>
 ${items.map(item => `<section class="oe-sheet"><img class="oe-qr" alt="QR" src="${escapePrintText(item.qrDataUrl)}">
 <div class="oe-header"><div class="oe-field">Ad Soyad: <strong>${item.studentName ? escapePrintText(item.studentName) : name}</strong></div><div class="oe-field">No: ${item.schoolNo ? `<strong>${escapePrintText(item.schoolNo)}</strong>` : ''}</div><div class="oe-field">Sınıf / Şube: </div><div class="oe-field">Tarih: </div></div>
 <p class="oe-meta">${escapePrintText(options.title)} · Soru ${item.position}/${item.total} · Soru kodu: <strong>${escapePrintText(item.code || '')}</strong><br>Bu sayfayı yazdıktan sonra fotoğrafını çek/tara ve Pratium'da "Kâğıtları yükle" ile gönder. QR kodu kapatma.</p>

@@ -218,7 +218,7 @@ export default function AcikUcluPage() {
         ...item, position: index + 1, total: items.length,
         qrDataUrl: await QRCode.toDataURL(`${OE_QR_PREFIX}${item.sessionId}`, { width: 240, margin: 1 }),
       })))
-      await printLearningDocument(title, t('Açık Uçlu Sorular'), openEndedScenarioSheetHtml(sheetItems, { studentName: own?.full_name || '', title }))
+      await printLearningDocument(title, t('Açık Uçlu Sorular'), openEndedScenarioSheetHtml(sheetItems, { studentName: own?.full_name || '', title }), { studentLine: false })
       await loadMySessions()
     } catch { setError(t('Yazdırma görünümü açılamadı.')) }
     finally { setPrintingKey(''); setPrintMessage('') }
@@ -359,7 +359,7 @@ export default function AcikUcluPage() {
         code: item.sessionId.replace(/-/g, '').slice(0, 8).toUpperCase(), position: index + 1, total: items.length,
         qrDataUrl: await QRCode.toDataURL(`${OE_QR_PREFIX}${item.sessionId}`, { width: 240, margin: 1 }),
       })))
-      await printLearningDocument(title, t('Açık Uçlu Sorular'), openEndedScenarioSheetHtml(sheetItems, { studentName: own?.full_name || '', title }))
+      await printLearningDocument(title, t('Açık Uçlu Sorular'), openEndedScenarioSheetHtml(sheetItems, { studentName: own?.full_name || '', title }), { studentLine: false })
     } catch { setError(t('Yazdırma görünümü açılamadı.')) }
     finally { setBatchPrinting(false) }
   }
