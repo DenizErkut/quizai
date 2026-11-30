@@ -15,6 +15,7 @@ export default function OpenEndedTopicSourceManager() {
   const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const [mebUnits, setMebUnits] = useState<Record<string, string[]>>({})
 
   const authHeader = useCallback(async () => {
     const { data: { session } } = await createClient().auth.getSession()
@@ -35,7 +36,19 @@ export default function OpenEndedTopicSourceManager() {
     return () => { active = false }
   }, [authHeader])
 
-  const suggestions = defaultOpenEndedSubjects(String(meta.gradeNumber) as OpenEndedGradeKey)[meta.subject] || []
+  // MEB müfredatındaki ünite başlıkları (doğrulanmış katalog); yoksa eski varsayılan liste.
+  useEffect(() => {
+    let active = true
+    ;(async () => {
+      const response = await fetch(`/api/admin/curriculum-units?grade=${meta.gradeNumber}`, { headers: await authHeader(), cache: 'no-store' })
+      const data = response.ok ? await response.json().catch(() => null) : null
+      if (active) setMebUnits(data?.unitsBySubject || {})
+    })()
+    return () => { active = false }
+  }, [authHeader, meta.gradeNumber])
+  const subjectKey = meta.subject.trim().toLocaleLowerCase('tr')
+  const mebMatch = Object.entries(mebUnits).find(([name]) => name.toLocaleLowerCase('tr') === subjectKey)?.[1]
+  const suggestions = mebMatch?.length ? mebMatch : defaultOpenEndedSubjects(String(meta.gradeNumber) as OpenEndedGradeKey)[meta.subject] || []
 
   async function upload() {
     if (!file || !meta.subject.trim() || !meta.topic.trim()) { setMessage('Sınıf, ders, konu ve PDF zorunlu.'); return }
@@ -75,7 +88,7 @@ export default function OpenEndedTopicSourceManager() {
         </label>
         <label style={{ fontSize: 12 }}>Ders<SubjectSelect gradeNumber={meta.gradeNumber} value={meta.subject} onChange={subject => setMeta({ ...meta, subject, topic: '' })} /></label>
         <label style={{ fontSize: 12 }}>Konu
-          <input style={field} list="oe-topic-suggestions" value={meta.topic} onChange={e => setMeta({ ...meta, topic: e.target.value })} placeholder="Listeden seçin veya yazın" />
+          <input style={field} list="oe-topic-suggestions" value={meta.topic} onChange={e => setMeta({ ...meta, topic: e.target.value })} placeholder="MEB ünite başlıklarından seçin" />
           <datalist id="oe-topic-suggestions">{suggestions.map(topic => <option key={topic} value={topic} />)}</datalist>
         </label>
         <label style={{ fontSize: 12 }}>Başlık (opsiyonel)<input style={field} value={meta.title} onChange={e => setMeta({ ...meta, title: e.target.value })} placeholder="Ör. 1. ünite konu anlatımı" /></label>
