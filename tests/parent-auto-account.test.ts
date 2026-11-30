@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  buildParentCredentialsEmail, generateTempPassword, isValidEmail, maskEmail, normalizeEmail, normalizePhone,
+  buildParentCredentialsEmail, buildParentLinkedEmail, generateTempPassword, isValidEmail, maskEmail, normalizeEmail, normalizePhone,
   provisionParentAccount, type ParentAccountDeps,
 } from '../lib/parent-auto-account'
 
@@ -9,6 +9,7 @@ function fakeDeps(overrides: Partial<ParentAccountDeps> = {}) {
   const calls: Record<string, unknown[][]> = {}
   const rec = (name: string) => (...args: unknown[]) => { (calls[name] ||= []).push(args) }
   const deps: ParentAccountDeps = {
+    findParentByEmail: async (email) => { rec('findParentByEmail')(email); return null },
     createAuthUser: async (input) => { rec('createAuthUser')(input); return { userId: 'parent-1' } },
     deleteAuthUser: async (id) => { rec('deleteAuthUser')(id) },
     createIdentity: async (input) => { rec('createIdentity')(input) },
@@ -60,7 +61,7 @@ test('yeni veli: hesap, kimlik, telefon, profil, bağlantı oluşur; şifre yaln
   assert.equal(mail.to, 'veli@mail.com')
   assert.ok(mail.html.includes(created.password), 'e-posta geçici şifreyi içerir')
   assert.equal(calls.notifyStudent[0][1], 'v***@mail.com')
-  assert.equal(calls.notifyStudent[0][2], true)
+  assert.equal(calls.notifyStudent[0][2], 'created')
   assert.equal(calls.deleteAuthUser, undefined)
 })
 
@@ -70,7 +71,7 @@ test('telefon yoksa veya geçersizse telefon yazılmaz', async () => {
   assert.equal(calls.setPhone, undefined)
 })
 
-test('e-posta zaten kayıtlı: hesaba/şifreye/bağlantıya dokunulmaz, yalnızca bilgilendirme gider', async () => {
+test('e-posta veli olmayan bir hesaba ait: hesaba/şifreye/bağlantıya dokunulmaz, yalnızca bilgilendirme gider', async () => {
   const { deps, calls } = fakeDeps({ createAuthUser: async () => ({ error: 'already_registered' }) })
   const result = await provisionParentAccount(deps, base)
   assert.deepEqual(result, { status: 'existing_notified', emailSent: true })
@@ -78,7 +79,7 @@ test('e-posta zaten kayıtlı: hesaba/şifreye/bağlantıya dokunulmaz, yalnızc
   assert.equal(calls.linkChild, undefined)
   const mail = calls.sendEmail[0][0] as { html: string }
   assert.ok(!/şifre:?\s*<\/div><div/i.test(mail.html) && !mail.html.includes('Geçici şifre'), 'bilgilendirme e-postasında şifre yok')
-  assert.equal(calls.notifyStudent[0][2], false)
+  assert.equal(calls.notifyStudent[0][2], 'existing')
 })
 
 test('geçersiz veya öğrencinin kendi e-postası: hiçbir şey oluşturulmaz', async () => {
@@ -106,4 +107,48 @@ test('e-posta içeriği HTML kaçışlıdır', () => {
   assert.ok(!html.includes('<b>Ece</b>'))
   assert.ok(html.includes('&lt;b&gt;Ece&lt;/b&gt;'))
   assert.ok(html.includes('Ab3&lt;x&gt;'))
+})
+
+test('e-posta mevcut bir veli hesabına aitse: çocuk otomatik bağlanır, şifre/hesap değişmez, veli ve öğrenci bilgilendirilir', async () => {
+  const { deps, calls } = fakeDeps({ findParentByEmail: async () => 'parent-existing' })
+  const result = await provisionParentAccount(deps, base)
+  assert.deepEqual(result, { status: 'linked_existing', emailSent: true })
+  assert.deepEqual(calls.linkChild[0], ['parent-existing', 'stu-1'])
+  assert.equal(calls.createAuthUser, undefined, 'yeni hesap açılmaz')
+  assert.equal(calls.createIdentity, undefined)
+  const mail = calls.sendEmail[0][0] as { to: string; html: string }
+  assert.equal(mail.to, 'veli@mail.com')
+  assert.ok(!mail.html.includes('Geçici şifre'), 'şifre gönderilmez')
+  assert.equal(calls.notifyStudent[0][2], 'linked')
+})
+
+test('mevcut veliye bağlama başarısız olursa failed döner ve e-posta gitmez', async () => {
+  const { deps, calls } = fakeDeps({ findParentByEmail: async () => 'parent-existing', linkChild: async () => { throw new Error('x') } })
+  assert.deepEqual(await provisionParentAccount(deps, base), { status: 'failed', emailSent: false })
+  assert.equal(calls.sendEmail, undefined)
+})
+
+test('bağlandı e-postası HTML kaçışlıdır', () => {
+  const { html } = buildParentLinkedEmail({ studentName: '<i>Ece</i>', loginUrl: 'https://pratium.com/login/parent' })
+  assert.ok(!html.includes('<i>Ece</i>'))
+})
+
+import { linkStudentsToParent } from '../lib/parent-auto-account'
+
+test('veli kaydolunca e-postasını veli olarak girmiş öğrenciler otomatik bağlanır (tek hata diğerlerini engellemez)', async () => {
+  const linked: string[] = []; const notified: string[] = []
+  const count = await linkStudentsToParent({
+    findStudentsByParentEmail: async (email) => { assert.equal(email, 'veli@mail.com'); return ['s1', 's2', 's3', 'parent-1'] },
+    linkChild: async (_p, c) => { if (c === 's2') throw new Error('x'); linked.push(c) },
+    notifyStudent: async (id, masked, kind) => { notified.push(`${id}:${masked}:${kind}`) },
+  }, { parentId: 'parent-1', parentEmail: ' Veli@Mail.com ' })
+  assert.equal(count, 2)
+  assert.deepEqual(linked, ['s1', 's3'], 'kendisi ve hatalı öğrenci atlanır')
+  assert.deepEqual(notified, ['s1:v***@mail.com:linked', 's3:v***@mail.com:linked'])
+})
+
+test('geçersiz veli e-postasıyla hiçbir öğrenci aranmaz/bağlanmaz', async () => {
+  let called = false
+  const count = await linkStudentsToParent({ findStudentsByParentEmail: async () => { called = true; return ['s1'] }, linkChild: async () => {}, notifyStudent: async () => {} }, { parentId: 'p', parentEmail: 'bozuk' })
+  assert.equal(count, 0); assert.equal(called, false)
 })

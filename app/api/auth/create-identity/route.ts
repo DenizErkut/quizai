@@ -9,7 +9,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server-create-client'
 import { createIdentity, getIdentityBySupabaseId, recordConsent, updateIdentity, CURRENT_CONSENT_VERSIONS } from '@/lib/identity/client'
 import { normalizeTcKimlikNo, tcKimlikRequired, validateTcKimlikNo } from '@/lib/tc-kimlik'
-import { provisionParentForStudent } from '@/lib/parent-auto-account-server'
+import { linkStudentsForNewParent, provisionParentForStudent } from '@/lib/parent-auto-account-server'
 
 export const runtime = 'nodejs'
 
@@ -94,6 +94,12 @@ export async function POST(req: NextRequest) {
       if (role === 'student' && parentEmail && (numericAge == null || numericAge < 18)) {
         const parentResult = await provisionParentForStudent({ studentId: user.id, studentName: fullName, studentEmail: user.email, parentEmail, parentPhone })
         console.log('[auth/create-identity] veli hesabı:', parentResult.status, parentResult.emailSent ? '(e-posta gönderildi)' : '')
+      }
+
+      // Veli kaydı: e-postası DOĞRULANMIŞSA (onay bağlantısı/OAuth), bu e-postayı veli olarak girmiş öğrencileri otomatik bağla.
+      if (role === 'parent' && user.email && user.email_confirmed_at) {
+        const linked = await linkStudentsForNewParent({ parentId: user.id, parentEmail: user.email })
+        if (linked > 0) console.log('[auth/create-identity] veliye otomatik bağlanan öğrenci:', linked)
       }
     }
 
