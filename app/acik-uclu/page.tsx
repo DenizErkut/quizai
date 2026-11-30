@@ -32,7 +32,7 @@ export default function AcikUcluPage() {
   const [batchQuestions, setBatchQuestions] = useState<BatchQuestion[]>([])
   const [batching, setBatching] = useState(false)
   const [batchMeta, setBatchMeta] = useState({ subject: '', topic: '' })
-  const [freeOpen, setFreeOpen] = useState(false)
+  const [studyMode, setStudyMode] = useState<'' | 'scenario' | 'free'>('')
   const [freeTopic, setFreeTopic] = useState('')
   const [batchPrinting, setBatchPrinting] = useState(false)
 
@@ -450,7 +450,7 @@ export default function AcikUcluPage() {
                   {subjects.map(name => {
                     const count = scenarioCards.filter(card => card.subject === name).length
                     return (
-                      <button key={name} type="button" onClick={() => { setScenarioSubject(name); setFreeOpen(false); setFreeTopic('') }} aria-pressed={chosen === name}
+                      <button key={name} type="button" onClick={() => { setScenarioSubject(name); setStudyMode(''); setFreeTopic('') }} aria-pressed={chosen === name}
                         style={{ padding: '12px 18px', borderRadius: '14px', border: `2px solid ${chosen === name ? 'var(--accent)' : 'var(--border)'}`, background: chosen === name ? 'var(--accent-bg)' : 'var(--bg)', color: 'var(--primary)', cursor: 'pointer', textAlign: 'left', fontFamily: 'var(--font-sans)' }}>
                         <div style={{ fontWeight: 800, fontSize: '15px' }}>{name}</div>
                         <div style={{ fontSize: '11.5px', color: 'var(--text2)', marginTop: '2px' }}>{[count > 0 ? t('{n} senaryo', { n: count }) : '', freeSubjects.includes(name) ? t('📄 serbest çalışma') : ''].filter(Boolean).join(' · ')}</div>
@@ -464,8 +464,23 @@ export default function AcikUcluPage() {
               <div className="card" style={{ padding: '1rem', fontSize: '13px', color: 'var(--text2)' }}>{t('Bu sınıf için henüz senaryo yüklenmedi. Aşağıdaki serbest pratiği kullanabilirsin.')}</div>
             ) : !activeSubject ? (
               <div className="card" style={{ padding: '1rem', fontSize: '13px', color: 'var(--text2)' }}>{t('Senaryoları görmek için önce bir ders seç.')}</div>
-            ) : (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '12px' }}>
+            ) : (() => {
+              const scenarioTotal = scenarioCards.filter(card => card.subject === activeSubject).length
+              const hasFree = freeSubjects.includes(activeSubject)
+              const mode = studyMode || (scenarioTotal > 0 && !hasFree ? 'scenario' : scenarioTotal === 0 && hasFree ? 'free' : '')
+              const modeBox = (key: 'scenario' | 'free', title: string, sub: string) => (
+                <button key={key} type="button" aria-pressed={mode === key} onClick={() => { setStudyMode(key); setFreeTopic('') }}
+                  style={{ flex: '1 1 200px', maxWidth: 320, padding: '12px 18px', borderRadius: 14, border: `2px solid ${mode === key ? 'var(--accent)' : 'var(--border)'}`, background: mode === key ? 'var(--accent-bg)' : 'var(--bg)', color: 'var(--primary)', cursor: 'pointer', textAlign: 'left', fontFamily: 'var(--font-sans)' }}>
+                  <div style={{ fontWeight: 800, fontSize: 15 }}>{title}</div>
+                  <div style={{ fontSize: 11.5, color: 'var(--text2)', marginTop: 2 }}>{sub}</div>
+                </button>
+              )
+              return (<>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
+                {scenarioTotal > 0 && modeBox('scenario', t('Senaryo'), t('{n} senaryo', { n: scenarioTotal }))}
+                {hasFree && modeBox('free', t('Serbest çalışma'), t('📄 {n} konu', { n: (sourceTopics[activeSubject] || []).length }))}
+              </div>
+              {mode === 'scenario' && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '12px' }}>
                 {scenarioCards.filter(card => card.subject === activeSubject).map(card => {
                   const key = `${card.subject}|${card.term}|${card.scenarioNo}`
                   return (
@@ -488,19 +503,8 @@ export default function AcikUcluPage() {
                     </div>
                   )
                 })}
-                {freeSubjects.includes(activeSubject) && (
-                  <div className="card" style={{ padding: '1rem 1.1rem', display: 'flex', flexDirection: 'column', gap: '8px', background: 'var(--bg2, var(--bg))' }}>
-                    <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--accent)' }}>{activeSubject}</div>
-                    <div style={{ fontSize: '17px', fontWeight: 800, color: 'var(--primary)' }}>{t('{subject} serbest çalışma', { subject: activeSubject })}</div>
-                    <div style={{ fontSize: '12px', color: 'var(--text3)', fontWeight: 600 }}>{t('📄 {n} konu', { n: (sourceTopics[activeSubject] || []).length })}</div>
-                    <button className="btn btn-primary" style={{ marginTop: 'auto', justifyContent: 'center' }} aria-expanded={freeOpen} onClick={() => { setFreeOpen(open => !open); setFreeTopic('') }}>
-                      {freeOpen ? t('Konuları gizle') : t('Konuları gör →')}
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-            {freeOpen && freeSubjects.includes(activeSubject) && (
+              </div>}
+            {mode === 'free' && hasFree && (
               <div className="card" style={{ marginTop: '12px', padding: '1.1rem 1.25rem' }}>
                 <div style={{ fontWeight: 800, fontSize: 14, color: 'var(--primary)', marginBottom: 4 }}>{t('{subject} serbest çalışma', { subject: activeSubject })} · {t('Konu seç')}</div>
                 <p style={{ fontSize: 12, color: 'var(--text2)', lineHeight: 1.5, marginBottom: 10 }}>{t('📄 Bu konu için yüklenmiş PDF var: sorular PDF içeriğinden üretilir.')}</p>
@@ -552,6 +556,8 @@ export default function AcikUcluPage() {
                 )}
               </div>
             )}
+              </>)
+            })()}
           </div>
         )}
 
