@@ -96,8 +96,6 @@ export const openEndedEntries: Entry[] = [
   ['{subject} serbest çalışma', '{subject} free study', '{subject} freies Üben', '{subject} : étude libre', '{subject}: estudio libre', '{subject}: دراسة حرة'],
   ['📄 {n} konu', '📄 {n} topics', '📄 {n} Themen', '📄 {n} sujets', '📄 {n} temas', '📄 {n} مواضيع'],
   ['📄 serbest çalışma', '📄 free study', '📄 freies Üben', '📄 étude libre', '📄 estudio libre', '📄 دراسة حرة'],
-  ['Konuları gör →', 'View topics →', 'Themen ansehen →', 'Voir les sujets →', 'Ver temas →', 'عرض المواضيع ←'],
-  ['Konuları gizle', 'Hide topics', 'Themen ausblenden', 'Masquer les sujets', 'Ocultar temas', 'إخفاء المواضيع'],
   ['🖨️ Çözülmemiş soruları yeniden yazdır', '🖨️ Reprint unsolved questions', '🖨️ Ungelöste Fragen erneut drucken', '🖨️ Réimprimer les questions non résolues', '🖨️ Reimprimir las preguntas sin resolver', '🖨️ إعادة طباعة الأسئلة غير المحلولة'],
   ['Ortalama puan', 'Average score', 'Durchschnittspunktzahl', 'Score moyen', 'Puntuación media', 'متوسط الدرجات'],
 ]
