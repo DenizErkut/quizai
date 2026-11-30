@@ -171,7 +171,11 @@ function RegisterContent() {
   async function handleRegister() {
     if (!name.trim()) { setError(t('Ad zorunludur.')); return }
     if (!surname.trim()) { setError(t('Soyad zorunludur.')); return }
-    if (!email.trim()) { setError(t('E-posta zorunludur.')); return }
+    // 18 yaş altı öğrenci e-posta girmeden yalnızca T.C. Kimlik No + şifre ile kayıt olabilir (veli e-postası zorunlu).
+    const tcOnly = selectedRole === 'student' && !!age && parseInt(age) < 18 && !email.trim()
+    if (!email.trim() && !tcOnly) { setError(t('E-posta zorunludur.')); return }
+    if (tcOnly && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(parentEmail.trim())) { setError(t('E-posta girmezseniz geçerli bir veli e-postası zorunludur.')); return }
+    if (tcOnly && !validateTcKimlikNo(nationalId)) { setError(t('Geçerli bir T.C. Kimlik No girin (11 haneli).')); return }
     if (pass.length < 6) { setError(t('Şifre en az 6 karakter olmalıdır.')); return }
     const tcNeeded = !!selectedRole && tcKimlikRequired(selectedRole, loc.country)
     if (tcNeeded && !validateTcKimlikNo(nationalId)) { setError(t('Geçerli bir T.C. Kimlik No girin (11 haneli).')); return }
@@ -218,16 +222,30 @@ function RegisterContent() {
       // E-posta onayı bekleyen ve localStorage'ı kaybeden kullanıcılar (farklı
       // cihaz/tarayıcı) için complete-profile'da hangi formun gösterileceğini
       // bilmek amacıyla auth metadata'sında tutulur.
-      const { data, error: err } = await supabase.auth.signUp({
-        email,
-        password: pass,
-        options: {
-          data: { pending_role: selectedRole },
-          emailRedirectTo: `${window.location.origin}/auth/complete-profile`,
-        },
-      })
-
-      if (err) { setError(translateAuthError(err.message)); return }
+      let data: Awaited<ReturnType<typeof supabase.auth.signUp>>['data']
+      if (tcOnly) {
+        // E-postasız kayıt: hesap sunucuda dahili bir adresle açılır, oturum belirteçleri döner (T.C. + şifre ile giriş yapılır).
+        const tcRes = await fetch('/api/auth/register-student-tc', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ nationalId: normalizeTcKimlikNo(nationalId), password: pass, age: parseInt(age), parentEmail: parentEmail.trim() }),
+        })
+        const tcJson = await tcRes.json().catch(() => ({}))
+        if (!tcRes.ok || !tcJson.access_token) { setError(typeof tcJson.error === 'string' ? tcJson.error : t('Hesap oluşturulamadı. Lütfen tekrar deneyin.')); return }
+        const { data: sess, error: sessErr } = await supabase.auth.setSession({ access_token: tcJson.access_token, refresh_token: tcJson.refresh_token })
+        if (sessErr || !sess.session) { setError(t('Hesap oluşturulamadı. Lütfen tekrar deneyin.')); return }
+        data = { user: sess.session.user, session: sess.session }
+      } else {
+        const { data: signUpData, error: err } = await supabase.auth.signUp({
+          email,
+          password: pass,
+          options: {
+            data: { pending_role: selectedRole },
+            emailRedirectTo: `${window.location.origin}/auth/complete-profile`,
+          },
+        })
+        if (err) { setError(translateAuthError(err.message)); return }
+        data = signUpData
+      }
 
       // ── BİLİNEN @supabase/supabase-js DAVRANIŞI ──
       // GoTrue, e-posta onayı zorunluyken (session yokken) signUp() yanıtında
@@ -290,7 +308,7 @@ function RegisterContent() {
           parentEmail: parentEmail.trim() || undefined,
           parentPhone: parentPhone.trim() || undefined,
           institutionName: institutionName || undefined,
-          nationalId: tcNeeded ? normalizeTcKimlikNo(nationalId) : undefined,
+          nationalId: tcNeeded || tcOnly ? normalizeTcKimlikNo(nationalId) : undefined,
           country: selectedRole === 'student' ? loc.country : undefined,
           kvkkAydinlatma, kvkkAcikRiza, veliOnayi,
         }),
@@ -780,9 +798,12 @@ function RegisterContent() {
             </>
           )}
 
-          <label className="field-label">{t('E-posta *')}</label>
+          <label className="field-label">{selectedRole === 'student' && age && parseInt(age) < 18 ? t('E-posta (Opsiyonel)') : t('E-posta *')}</label>
           <input className="input" type="email" placeholder="ornek@mail.com"
             value={email} onChange={e => setEmail(e.target.value)} />
+          {selectedRole === 'student' && age && parseInt(age) < 18 && (
+            <p style={{ fontSize: '12px', color: 'var(--text3)', marginTop: '6px', lineHeight: 1.5 }}>{t('E-posta girmezseniz T.C. Kimlik No ile giriş yaparsınız; bu durumda veli e-postası zorunludur.')}</p>
+          )}
 
           {selectedRole && tcKimlikRequired(selectedRole, loc.country) && (
             <>
