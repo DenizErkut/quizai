@@ -101,6 +101,25 @@ export async function findStudentByNationalId(nationalId: string): Promise<strin
   }
 }
 
+// E-posta ile kayıtlı VELİ hesabını bul (öğrenci kaydında girilen veli e-postasını mevcut veli hesabına bağlamak için).
+// Yalnızca role='parent' kimlikler döner; öğrenci/öğretmen/kurum hesapları otomatik veli bağlantısına konu olmaz.
+export async function findParentIdByEmail(email: string): Promise<string | null> {
+  const { rows } = await trPool.query(
+    `SELECT supabase_user_id FROM identities WHERE lower(email) = $1 AND role = 'parent' LIMIT 1`,
+    [email.trim().toLowerCase()]
+  )
+  return rows[0]?.supabase_user_id ?? null
+}
+
+// Kaydında bu e-postayı VELİ e-postası olarak girmiş öğrenciler (veli sonradan/birlikte kaydolunca otomatik bağlamak için).
+export async function findStudentIdsByParentEmail(email: string): Promise<string[]> {
+  const { rows } = await trPool.query(
+    `SELECT supabase_user_id FROM identities WHERE lower(parent_email) = $1 AND role = 'student' LIMIT 20`,
+    [email.trim().toLowerCase()]
+  )
+  return rows.map(row => String(row.supabase_user_id))
+}
+
 // Supabase user_id'den kimlik getir
 export async function getIdentityBySupabaseId(supabaseUserId: string): Promise<Identity | null> {
   const { rows } = await trPool.query(

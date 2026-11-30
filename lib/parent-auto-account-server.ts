@@ -1,9 +1,9 @@
 // Sunucu tarafı bağlayıcı: veritabanı/e-posta bağımlılıklarını gerçek servislere bağlar. Akışın kendisi lib/parent-auto-account.ts içindedir.
 import { createClient } from '@/lib/supabase/server-create-client'
-import { createIdentity, deleteIdentity, updateIdentity } from '@/lib/identity/client'
+import { createIdentity, deleteIdentity, findParentIdByEmail, findStudentIdsByParentEmail, updateIdentity } from '@/lib/identity/client'
 import { checkRateLimit } from '@/lib/rate-limit'
 import { sendResendEmail } from '@/lib/email'
-import { provisionParentAccount, type ParentAccountDeps, type ParentAccountResult } from '@/lib/parent-auto-account'
+import { linkStudentsToParent, provisionParentAccount, type ParentAccountDeps, type ParentAccountResult } from '@/lib/parent-auto-account'
 
 function admin() {
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
@@ -12,6 +12,7 @@ function admin() {
 function realDeps(): ParentAccountDeps {
   const db = admin()
   return {
+    findParentByEmail: (email) => findParentIdByEmail(email),
     async createAuthUser({ email, password }) {
       const { data, error } = await db.auth.admin.createUser({
         email, password, email_confirm: true,
@@ -39,15 +40,18 @@ function realDeps(): ParentAccountDeps {
     },
     async linkChild(parentId, childId) {
       const { error } = await db.from('parent_children').insert({ parent_id: parentId, child_id: childId })
-      if (error) throw new Error('link')
+      // Zaten bağlıysa (benzersiz kısıt) başarı sayılır.
+      if (error && error.code !== '23505') throw new Error('link')
     },
-    async notifyStudent(studentId, maskedEmail, created) {
+    async notifyStudent(studentId, maskedEmail, kind) {
       await db.from('notifications').insert({
         user_id: studentId, type: 'system', read: false,
         title: '👨‍👩‍👧 Veli hesabı',
-        body: created
-          ? `${maskedEmail} adresine veli hesabı açıldı ve giriş bilgileri gönderildi. Adres yanlışsa profilinden veli bağlantısını kaldırmak için bize yaz.`
-          : `${maskedEmail} adresi zaten kayıtlı. Veliye bilgilendirme e-postası gönderildi; hesabına bağlanması için veli kodunu paylaşabilirsin.`,
+        body: kind === 'created'
+          ? `${maskedEmail} adresine veli hesabı açıldı ve giriş bilgileri gönderildi. Adres yanlışsa bize yaz.`
+          : kind === 'linked'
+            ? `${maskedEmail} adresindeki veli hesabı sana bağlandı. Adres yanlışsa bize yaz.`
+            : `${maskedEmail} adresi veli hesabı olmayan bir hesaba ait. Veliye bilgilendirme e-postası gönderildi; veli kodunu paylaşarak bağlanabilirsin.`,
         data: { href: '/home' },
       })
     },
@@ -66,5 +70,16 @@ export async function provisionParentForStudent(input: {
   } catch (error) {
     console.error('[parent-auto-account] beklenmeyen hata:', error instanceof Error ? error.message : 'bilinmiyor')
     return { status: 'failed', emailSent: false }
+  }
+}
+
+/** Veli kaydı tamamlandığında: bu e-postayı veli olarak girmiş öğrencileri otomatik bağlar. Kayıt akışını ASLA bozmaz. */
+export async function linkStudentsForNewParent(input: { parentId: string; parentEmail: unknown }): Promise<number> {
+  try {
+    const deps = realDeps()
+    return await linkStudentsToParent({ findStudentsByParentEmail: findStudentIdsByParentEmail, linkChild: deps.linkChild, notifyStudent: deps.notifyStudent }, input)
+  } catch (error) {
+    console.error('[parent-auto-account] öğrenci bağlama hatası:', error instanceof Error ? error.message : 'bilinmiyor')
+    return 0
   }
 }

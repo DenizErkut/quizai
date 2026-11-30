@@ -26,6 +26,7 @@ function LoginPageContent() {
   const [resetMode, setResetMode] = useState(false)
   const [resetEmail, setResetEmail] = useState('')
   const [resetSent, setResetSent] = useState(false)
+  const [resetViaTc, setResetViaTc] = useState(false)
   const [resetLoading, setResetLoading] = useState(false)
 
   const supabase = createClient()
@@ -110,6 +111,13 @@ function LoginPageContent() {
   async function handleReset() {
     if (!resetEmail.trim()) { setError(t('E-posta adresinizi girin.')); return }
     setError(''); setResetLoading(true)
+    const typedReset = resetEmail.replace(/\s+/g, '')
+    if (/^\d{11}$/.test(typedReset)) {
+      // E-postasız (T.C. ile kayıtlı) öğrenci: bağlantı veli e-postasına gider; yanıt her durumda aynıdır.
+      await fetch('/api/auth/forgot-password-tc', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nationalId: typedReset }) }).catch(() => {})
+      setResetLoading(false); setResetViaTc(true); setResetSent(true)
+      return
+    }
     const { error: err } = await supabase.auth.resetPasswordForEmail(resetEmail, {
       redirectTo: `${window.location.origin}/auth/reset-password`,
     })
@@ -150,10 +158,12 @@ function LoginPageContent() {
               {resetSent ? (
                 <>
                   <p style={{ color: 'var(--text2)', fontSize: '14px', marginBottom: '1.5rem', lineHeight: 1.7 }}>
-                    <b>{resetEmail}</b> {t('adresine sıfırlama bağlantısı gönderdik. Gelen kutunuzu ve spam klasörünü kontrol edin.')}
+                    {resetViaTc
+                      ? t('T.C. Kimlik No ile kayıtlı bir hesap varsa sıfırlama bağlantısı kayıtlı veli e-posta adresine gönderildi.')
+                      : <><b>{resetEmail}</b> {t('adresine sıfırlama bağlantısı gönderdik. Gelen kutunuzu ve spam klasörünü kontrol edin.')}</>}
                   </p>
                   <button className="btn btn-primary"
-                    onClick={() => { setResetMode(false); setResetSent(false); setResetEmail('') }}
+                    onClick={() => { setResetMode(false); setResetSent(false); setResetViaTc(false); setResetEmail('') }}
                     style={{ width: '100%', justifyContent: 'center' }}>
                     {t('Giriş sayfasına dön')}
                   </button>
@@ -161,10 +171,10 @@ function LoginPageContent() {
               ) : (
                 <>
                   <p style={{ color: 'var(--text2)', fontSize: '14px', marginBottom: '1.5rem' }}>
-                    {t('Kayıtlı e-posta adresinizi girin, sıfırlama bağlantısı gönderelim.')}
+                    {t('Kayıtlı e-posta adresinizi veya T.C. Kimlik No girin; sıfırlama bağlantısı gönderelim.')}
                   </p>
-                  <label className="field-label">{t('E-posta')}</label>
-                  <input className="input" type="email" placeholder="ornek@mail.com"
+                  <label className="field-label">{t('E-posta veya T.C. Kimlik No')}</label>
+                  <input className="input" type="text" inputMode="email" placeholder="ornek@mail.com"
                     value={resetEmail} onChange={e => setResetEmail(e.target.value)}
                     onKeyDown={e => e.key === 'Enter' && handleReset()} autoFocus />
                   {error && (
@@ -225,7 +235,7 @@ function LoginPageContent() {
               </div>
 
               <label className="field-label">{tab === 'phone' ? t('Telefon numarası') : t('E-posta, T.C. Kimlik No, Vergi No veya Kullanıcı Kodu')}</label>
-              <input className="input" type={tab === 'phone' ? 'tel' : 'text'} autoComplete={tab === 'phone' ? 'tel' : 'username'} placeholder={tab === 'phone' ? '05xx xxx xx xx' : 'ornek@mail.com'}
+              <input className="input" type={tab === 'phone' ? 'tel' : 'text'} autoComplete={tab === 'phone' ? 'tel' : 'username'} placeholder={tab === 'phone' ? '05xx xxx xx xx' : t('T.C. Kimlik No veya e-posta')}
                 value={email} onChange={e => setEmail(e.target.value)} />
 
               <label className="field-label">{t('Şifre')}</label>
