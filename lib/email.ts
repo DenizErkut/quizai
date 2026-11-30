@@ -11,7 +11,11 @@ export async function sendResendEmail(params: { from?: string; to: string; subje
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
       body: JSON.stringify({ from: params.from || 'Pratium <info@pratium.com.tr>', to: [params.to], subject: params.subject, html: params.html }),
     })
-    if (!res.ok) console.warn('[email] gönderim başarısız, durum:', res.status)
+    if (!res.ok) {
+      // Resend'in hata gövdesi (ad + ileti) tanı için günlüğe yazılır; anahtar/alıcı içermez.
+      const detail = await res.json().catch(() => null) as { name?: string; message?: string } | null
+      console.warn('[email] gönderim başarısız, durum:', res.status, detail?.name || '', String(detail?.message || '').replace(/[^\w\s.,:'\-()]/g, ' ').slice(0, 220))
+    }
     return res.ok
   } catch {
     console.warn('[email] gönderim hatası (ağ).')
