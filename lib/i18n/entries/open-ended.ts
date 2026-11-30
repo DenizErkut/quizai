@@ -99,4 +99,5 @@ export const openEndedEntries: Entry[] = [
   ['Konuları gör →', 'View topics →', 'Themen ansehen →', 'Voir les sujets →', 'Ver temas →', 'عرض المواضيع ←'],
   ['Konuları gizle', 'Hide topics', 'Themen ausblenden', 'Masquer les sujets', 'Ocultar temas', 'إخفاء المواضيع'],
   ['🖨️ Çözülmemiş soruları yeniden yazdır', '🖨️ Reprint unsolved questions', '🖨️ Ungelöste Fragen erneut drucken', '🖨️ Réimprimer les questions non résolues', '🖨️ Reimprimir las preguntas sin resolver', '🖨️ إعادة طباعة الأسئلة غير المحلولة'],
+  ['Ortalama puan', 'Average score', 'Durchschnittspunktzahl', 'Score moyen', 'Puntuación media', 'متوسط الدرجات'],
 ]
