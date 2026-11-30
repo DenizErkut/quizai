@@ -50,6 +50,7 @@ import QuestionBankSvgFit from '@/components/admin/QuestionBankSvgFit'
 import PanelSidebar from '@/components/PanelSidebar'
 import WrittenExamManager from '@/components/admin/WrittenExamManager'
 import OpenEndedScenarioManager from '@/components/admin/OpenEndedScenarioManager'
+import OpenEndedTopicSourceManager from '@/components/admin/OpenEndedTopicSourceManager'
 import PilotAccountSetup from '@/components/admin/PilotAccountSetup'
 
 interface User {
@@ -1879,6 +1880,7 @@ if (!instForm.name.trim() || !instForm.email.trim() || !instForm.password) {
           <h2 style={{ fontFamily: 'var(--font-display)', color: 'var(--primary)', marginBottom: '1rem' }}>🧩 Açık Uçlu Senaryolar</h2>
           <p style={{ color: 'var(--text2)', fontSize: '13px', marginBottom: '1rem' }}>Sınıf, ders, dönem ve senaryo numarası (1, 2, 3…) için örnek senaryo + soru + rubrik yükleyin. Öğrenci o senaryoyu seçince yapay zeka bu örneklere benzer yeni bir senaryo üretir ve cevabı rubriğe göre puanlar.</p>
           <OpenEndedScenarioManager />
+          <OpenEndedTopicSourceManager />
         </div>
       )}
 
