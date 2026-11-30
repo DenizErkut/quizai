@@ -31,6 +31,9 @@ export default function AcikUcluPage() {
   type BatchQuestion = { sessionId: string; scenario: string; question: string; rubric: RubricItem[]; totalPossible: number }
   const [batchQuestions, setBatchQuestions] = useState<BatchQuestion[]>([])
   const [batching, setBatching] = useState(false)
+  const [batchMeta, setBatchMeta] = useState({ subject: '', topic: '' })
+  const [freeOpen, setFreeOpen] = useState(false)
+  const [freeTopic, setFreeTopic] = useState('')
   const [batchPrinting, setBatchPrinting] = useState(false)
 
   const [step, setStep] = useState<'setup' | 'question' | 'graded'>('setup')
@@ -262,10 +265,12 @@ export default function AcikUcluPage() {
     }
   }
 
-  // Ders/konu listesi: katalog + yöneticinin PDF yüklediği konular
-  const subjects = [...new Set([...Object.keys(subjectCatalog), ...Object.keys(sourceTopics)])].sort((a, b) => a.localeCompare(b, 'tr'))
-  const topics = subject ? [...new Set([...(subjectCatalog[subject] || []), ...(sourceTopics[subject] || [])])] : []
-  const topicHasPdf = !!subject && !!topic && (sourceTopics[subject] || []).includes(topic)
+  const subjects = Object.keys(subjectCatalog)
+  const topics = subject ? (subjectCatalog[subject] || []) : []
+  // Serbest çalışma (PDF kaynaklı): yöneticinin PDF yüklediği dersler senaryo kartlarının yanında "serbest çalışma" kartı olarak çıkar.
+  const freeSubjects = Object.keys(sourceTopics).filter(name => (sourceTopics[name] || []).length > 0)
+  const allSubjectNames = [...new Set([...scenarioCards.map(card => card.subject), ...freeSubjects])]
+  const activeSubject = scenarioSubject || (allSubjectNames.length === 1 ? allSubjectNames[0] : '')
 
   async function generate() {
     if (!subject || !topic.trim()) { setError(t('Ders ve konu seçmelisin.')); return }
@@ -300,21 +305,40 @@ export default function AcikUcluPage() {
   }
 
   // PDF'ten çoklu soru: seçilen ders+konunun yüklü PDF'inden, seçilen adet kadar soru üretir.
-  async function generateBatch() {
-    if (!subject || !topic.trim()) { setError(t('Ders ve konu seçmelisin.')); return }
+  async function generateBatch(batchSubject: string, batchTopic: string) {
+    if (!batchSubject || !batchTopic.trim()) { setError(t('Ders ve konu seçmelisin.')); return }
     setBatching(true); setError('')
     try {
-      const res = await fetch('/api/open-ended/practice-batch', { method: 'POST', headers: await authHeaders(), body: JSON.stringify({ subject, topic, count: practiceCount }) })
+      const res = await fetch('/api/open-ended/practice-batch', { method: 'POST', headers: await authHeaders(), body: JSON.stringify({ subject: batchSubject, topic: batchTopic, count: practiceCount }) })
       const json = await res.json().catch(() => ({}))
       if (!res.ok) {
         setError(json.error === 'daily_limit_reached' ? t('Günlük test hakkın doldu.') : json.error === 'monthly_limit_reached' ? t('Aylık test hakkın doldu.') : json.error || t('Soru üretilemedi.'))
         return
       }
-      setBatchQuestions(json.questions || [])
+      setBatchQuestions(json.questions || []); setBatchMeta({ subject: batchSubject, topic: batchTopic })
       if ((json.questions || []).length < practiceCount) setError(t('İstenen {n} sorudan {m} tanesi üretilebildi.', { n: practiceCount, m: (json.questions || []).length }))
       void loadMySessions()
     } catch { setError(t('Bağlantı hatası, tekrar dene.')) }
     finally { setBatching(false) }
+  }
+
+  // Sayfa yenilendikten sonra da: bu konuda henüz puanlanmamış soruları aynı QR kodlarıyla yeniden yazdır (okutma yine çalışır).
+  async function reprintOpenQuestions(subjectName: string, topicName: string) {
+    const open = mySessions.filter(item => item.subject === subjectName && item.topic === topicName && !item.graded_at).sort((a, b) => a.question_index - b.question_index).slice(0, 12)
+    if (!open.length) return
+    setBatchPrinting(true); setError('')
+    try {
+      const headers = await authHeaders()
+      const items: BatchQuestion[] = []
+      for (const row of open) {
+        const res = await fetch(`/api/open-ended/sessions?id=${row.id}`, { headers, cache: 'no-store' })
+        const json = await res.json().catch(() => ({}))
+        if (res.ok && json.session) items.push({ sessionId: row.id, scenario: json.session.scenario, question: json.session.question, rubric: json.session.rubric, totalPossible: json.session.total_possible })
+      }
+      setBatchQuestions(items); setBatchMeta({ subject: subjectName, topic: topicName })
+      setBatchPrinting(false)
+      await printBatch(items, { subject: subjectName, topic: topicName })
+    } catch { setError(t('Yazdırma görünümü açılamadı.')); setBatchPrinting(false) }
   }
 
   function solveBatchQuestion(item: { sessionId: string; scenario: string; question: string; rubric: RubricItem[]; totalPossible: number }) {
@@ -324,15 +348,15 @@ export default function AcikUcluPage() {
   }
 
   // Üretilen soruları QR'lı döküm olarak yazdır: her soru ayrı sayfa, sağ üstte soruya özel QR (Kâğıtları yükle ile okutulur).
-  async function printBatch() {
-    if (!batchQuestions.length) return
+  async function printBatch(items: BatchQuestion[] = batchQuestions, meta: { subject: string; topic: string } = batchMeta) {
+    if (!items.length) return
     setBatchPrinting(true); setError('')
     try {
       const [{ openEndedScenarioSheetHtml, OE_QR_PREFIX }, { printLearningDocument }, own] = await Promise.all([import('@/lib/open-ended-print'), import('@/lib/learning-print'), resolveOwnIdentity(supabase)])
-      const title = `${subject} · ${topic}`
-      const sheetItems = await Promise.all(batchQuestions.map(async (item, index) => ({
+      const title = `${meta.subject} · ${meta.topic}`
+      const sheetItems = await Promise.all(items.map(async (item, index) => ({
         scenario: item.scenario, question: item.question, rubric: item.rubric, sessionId: item.sessionId,
-        code: item.sessionId.replace(/-/g, '').slice(0, 8).toUpperCase(), position: index + 1, total: batchQuestions.length,
+        code: item.sessionId.replace(/-/g, '').slice(0, 8).toUpperCase(), position: index + 1, total: items.length,
         qrDataUrl: await QRCode.toDataURL(`${OE_QR_PREFIX}${item.sessionId}`, { width: 240, margin: 1 }),
       })))
       await printLearningDocument(title, t('Açık Uçlu Sorular'), openEndedScenarioSheetHtml(sheetItems, { studentName: own?.full_name || '', title }))
@@ -419,30 +443,30 @@ export default function AcikUcluPage() {
           <div style={{ marginBottom: '1.5rem' }}>
             <div style={{ fontSize: '14px', fontWeight: 800, color: 'var(--primary)', marginBottom: '10px' }}>{t('Ders seç')}</div>
             {(() => {
-              const subjects = [...new Set(scenarioCards.map(card => card.subject))]
-              const chosen = scenarioSubject || (subjects.length === 1 ? subjects[0] : '')
+              const subjects = allSubjectNames
+              const chosen = activeSubject
               return subjects.length > 0 && (
                 <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginBottom: '14px' }}>
                   {subjects.map(name => {
                     const count = scenarioCards.filter(card => card.subject === name).length
                     return (
-                      <button key={name} type="button" onClick={() => setScenarioSubject(name)} aria-pressed={chosen === name}
+                      <button key={name} type="button" onClick={() => { setScenarioSubject(name); setFreeOpen(false); setFreeTopic('') }} aria-pressed={chosen === name}
                         style={{ padding: '12px 18px', borderRadius: '14px', border: `2px solid ${chosen === name ? 'var(--accent)' : 'var(--border)'}`, background: chosen === name ? 'var(--accent-bg)' : 'var(--bg)', color: 'var(--primary)', cursor: 'pointer', textAlign: 'left', fontFamily: 'var(--font-sans)' }}>
                         <div style={{ fontWeight: 800, fontSize: '15px' }}>{name}</div>
-                        <div style={{ fontSize: '11.5px', color: 'var(--text2)', marginTop: '2px' }}>{t('{n} senaryo', { n: count })}</div>
+                        <div style={{ fontSize: '11.5px', color: 'var(--text2)', marginTop: '2px' }}>{[count > 0 ? t('{n} senaryo', { n: count }) : '', freeSubjects.includes(name) ? t('📄 serbest çalışma') : ''].filter(Boolean).join(' · ')}</div>
                       </button>
                     )
                   })}
                 </div>
               )
             })()}
-            {scenarioCards.length === 0 ? (
+            {allSubjectNames.length === 0 ? (
               <div className="card" style={{ padding: '1rem', fontSize: '13px', color: 'var(--text2)' }}>{t('Bu sınıf için henüz senaryo yüklenmedi. Aşağıdaki serbest pratiği kullanabilirsin.')}</div>
-            ) : !scenarioSubject && [...new Set(scenarioCards.map(c => c.subject))].length > 1 ? (
+            ) : !activeSubject ? (
               <div className="card" style={{ padding: '1rem', fontSize: '13px', color: 'var(--text2)' }}>{t('Senaryoları görmek için önce bir ders seç.')}</div>
             ) : (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '12px' }}>
-                {scenarioCards.filter(card => card.subject === (scenarioSubject || ([...new Set(scenarioCards.map(c => c.subject))].length === 1 ? scenarioCards[0].subject : '__none'))).map(card => {
+                {scenarioCards.filter(card => card.subject === activeSubject).map(card => {
                   const key = `${card.subject}|${card.term}|${card.scenarioNo}`
                   return (
                     <div key={key} className="card" style={{ padding: '1rem 1.1rem', display: 'flex', flexDirection: 'column', gap: '8px', background: 'var(--bg2, var(--bg))' }}>
@@ -464,6 +488,68 @@ export default function AcikUcluPage() {
                     </div>
                   )
                 })}
+                {freeSubjects.includes(activeSubject) && (
+                  <div className="card" style={{ padding: '1rem 1.1rem', display: 'flex', flexDirection: 'column', gap: '8px', background: 'var(--bg2, var(--bg))' }}>
+                    <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--accent)' }}>{activeSubject}</div>
+                    <div style={{ fontSize: '17px', fontWeight: 800, color: 'var(--primary)' }}>{t('{subject} serbest çalışma', { subject: activeSubject })}</div>
+                    <div style={{ fontSize: '12px', color: 'var(--text3)', fontWeight: 600 }}>{t('📄 {n} konu', { n: (sourceTopics[activeSubject] || []).length })}</div>
+                    <button className="btn btn-primary" style={{ marginTop: 'auto', justifyContent: 'center' }} aria-expanded={freeOpen} onClick={() => { setFreeOpen(open => !open); setFreeTopic('') }}>
+                      {freeOpen ? t('Konuları gizle') : t('Konuları gör →')}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+            {freeOpen && freeSubjects.includes(activeSubject) && (
+              <div className="card" style={{ marginTop: '12px', padding: '1.1rem 1.25rem' }}>
+                <div style={{ fontWeight: 800, fontSize: 14, color: 'var(--primary)', marginBottom: 4 }}>{t('{subject} serbest çalışma', { subject: activeSubject })} · {t('Konu seç')}</div>
+                <p style={{ fontSize: 12, color: 'var(--text2)', lineHeight: 1.5, marginBottom: 10 }}>{t('📄 Bu konu için yüklenmiş PDF var: sorular PDF içeriğinden üretilir.')}</p>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+                  {(sourceTopics[activeSubject] || []).map(name => (
+                    <button key={name} type="button" onClick={() => setFreeTopic(name)} aria-pressed={freeTopic === name}
+                      style={{ padding: '8px 14px', borderRadius: 12, border: `2px solid ${freeTopic === name ? 'var(--accent)' : 'var(--border)'}`, background: freeTopic === name ? 'var(--accent-bg)' : 'var(--bg)', color: 'var(--primary)', cursor: 'pointer', fontFamily: 'var(--font-sans)', fontWeight: 700, fontSize: 13 }}>
+                      {name}
+                    </button>
+                  ))}
+                </div>
+                {freeTopic && (
+                  <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                    <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--text2)' }}>{t('Soru adedi')}
+                      <select className="input" value={practiceCount} onChange={e => setPracticeCount(Number(e.target.value))} style={{ marginTop: 6, minWidth: 100 }}>
+                        {Array.from({ length: 10 }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n}</option>)}
+                      </select>
+                    </label>
+                    <button className="btn btn-primary" style={{ flex: 1, minWidth: 220, justifyContent: 'center' }} disabled={batching} onClick={() => void generateBatch(activeSubject, freeTopic)}>
+                      {batching ? t('Sorular hazırlanıyor…') : t('📄 PDF\'ten {n} soru oluştur', { n: practiceCount })}
+                    </button>
+                  </div>
+                )}
+                {freeTopic && batchQuestions.length === 0 && mySessions.some(item => item.subject === activeSubject && item.topic === freeTopic && !item.graded_at) && (
+                  <div style={{ marginTop: 12, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <button className="btn" style={{ justifyContent: 'center' }} disabled={batchPrinting} onClick={() => void reprintOpenQuestions(activeSubject, freeTopic)}>{batchPrinting ? t('Döküm hazırlanıyor…') : t('🖨️ Çözülmemiş soruları yeniden yazdır')}</button>
+                    <button className="btn" style={{ justifyContent: 'center' }} onClick={() => setPaperOpen(true)}>{t('📷 Kâğıtları yükle')}</button>
+                  </div>
+                )}
+                {batchQuestions.length > 0 && batchMeta.subject === activeSubject && (
+                  <div style={{ marginTop: 16, borderTop: '1px solid var(--border)', paddingTop: 12 }}>
+                    <div style={{ fontWeight: 800, fontSize: 14, color: 'var(--primary)', marginBottom: 4 }}>{t('Hazırlanan sorular')} · {batchQuestions.length} · {batchMeta.topic}</div>
+                    <p style={{ fontSize: 12, color: 'var(--text2)', lineHeight: 1.5, marginBottom: 10 }}>{t('Soruları burada çözebilir ya da QR kodlu döküm olarak yazdırıp cevaplarını “Kâğıtları yükle” ile okutabilirsin.')}</p>
+                    <div style={{ display: 'grid', gap: 8 }}>
+                      {batchQuestions.map((item, index) => (
+                        <div key={item.sessionId} style={{ display: 'flex', gap: 10, alignItems: 'center', justifyContent: 'space-between', border: '1px solid var(--border)', borderRadius: 10, padding: '8px 12px' }}>
+                          <span style={{ fontSize: 12.5, lineHeight: 1.4 }}><b>{t('Soru {n}', { n: index + 1 })}</b> — {item.question.length > 110 ? `${item.question.slice(0, 110)}…` : item.question}</span>
+                          <button className="btn btn-sm" onClick={() => solveBatchQuestion(item)}>{t('✍️ Çöz')}</button>
+                        </div>
+                      ))}
+                    </div>
+                    <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+                      <button className="btn btn-primary" style={{ flex: 1, minWidth: 200, justifyContent: 'center' }} onClick={() => void printBatch()} disabled={batchPrinting}>
+                        {batchPrinting ? t('Döküm hazırlanıyor…') : t('🖨️ QR\'lı dökümü yazdır')}
+                      </button>
+                      <button className="btn" style={{ justifyContent: 'center' }} onClick={() => setPaperOpen(true)}>{t('📷 Kâğıtları yükle')}</button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -529,40 +615,9 @@ export default function AcikUcluPage() {
               </>
             )}
 
-            {topicHasPdf && (
-              <div style={{ marginBottom: '1.25rem', padding: '10px 12px', borderRadius: 10, background: 'var(--bg2)', border: '1px solid var(--border)' }}>
-                <div style={{ fontSize: 12.5, color: 'var(--text2)', marginBottom: 8, lineHeight: 1.5 }}>{t('📄 Bu konu için yüklenmiş PDF var: sorular PDF içeriğinden üretilir.')}</div>
-                <label style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text2)' }}>{t('Soru adedi')}</label>
-                <select className="input" value={practiceCount} onChange={e => setPracticeCount(Number(e.target.value))} style={{ marginTop: '6px' }}>
-                  {Array.from({ length: 10 }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n}</option>)}
-                </select>
-              </div>
-            )}
-
             <button className="btn btn-primary" style={{ width: '100%', justifyContent: 'center' }}
-              onClick={topicHasPdf ? generateBatch : generate} disabled={generating || batching || !subject || !topic}>
-              {topicHasPdf
-                ? (batching ? t('Sorular hazırlanıyor…') : t('📄 PDF\'ten {n} soru oluştur', { n: practiceCount }))
-                : (generating ? t('Senaryo hazırlanıyor…') : t('✍️ Soruyu Oluştur'))}
-            </button>
-          </div>
-        )}
-
-        {/* PDF'ten üretilen sorular: çevrim içi çöz veya QR'lı döküm al */}
-        {step === 'setup' && batchQuestions.length > 0 && (
-          <div className="card" style={{ padding: '1.1rem 1.25rem', marginTop: '1.25rem' }}>
-            <div style={{ fontWeight: 800, fontSize: 14, color: 'var(--primary)', marginBottom: 4 }}>{t('Hazırlanan sorular')} · {batchQuestions.length}</div>
-            <p style={{ fontSize: 12, color: 'var(--text2)', lineHeight: 1.5, marginBottom: 10 }}>{t('Soruları burada çözebilir ya da QR kodlu döküm olarak yazdırıp cevaplarını “Kâğıtları yükle” ile okutabilirsin.')}</p>
-            <div style={{ display: 'grid', gap: 8 }}>
-              {batchQuestions.map((item, index) => (
-                <div key={item.sessionId} style={{ display: 'flex', gap: 10, alignItems: 'center', justifyContent: 'space-between', border: '1px solid var(--border)', borderRadius: 10, padding: '8px 12px' }}>
-                  <span style={{ fontSize: 12.5, lineHeight: 1.4 }}><b>{t('Soru {n}', { n: index + 1 })}</b> — {item.question.length > 110 ? `${item.question.slice(0, 110)}…` : item.question}</span>
-                  <button className="btn btn-sm" onClick={() => solveBatchQuestion(item)}>{t('✍️ Çöz')}</button>
-                </div>
-              ))}
-            </div>
-            <button className="btn btn-primary" style={{ width: '100%', justifyContent: 'center', marginTop: 12 }} onClick={printBatch} disabled={batchPrinting}>
-              {batchPrinting ? t('Döküm hazırlanıyor…') : t('🖨️ QR\'lı dökümü yazdır')}
+              onClick={generate} disabled={generating || !subject || !topic}>
+              {generating ? t('Senaryo hazırlanıyor…') : t('✍️ Soruyu Oluştur')}
             </button>
           </div>
         )}
