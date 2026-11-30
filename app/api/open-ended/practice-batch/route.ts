@@ -10,7 +10,8 @@ import { generateWithRoutedProvider } from '@/lib/ai-gateway/quiz-provider-route
 import { pickMeasuredQuizEngine } from '@/lib/ai-gateway/measured-quiz-router'
 import { stripForeignScripts } from '@/lib/open-ended-grading'
 import { gradeNumberOf } from '@/lib/written-exam'
-import { clampQuestionCount, normalizeKey, pickChunksForQuestions, splitSourceIntoChunks, validatePracticeItems, type PracticeItem } from '@/lib/open-ended-topic-source'
+import { addToAusPool } from '@/lib/aus-pool'
+import { clampQuestionCount, figureRequirement, normalizeKey, pickChunksForQuestions, splitSourceIntoChunks, validatePracticeItems, type PracticeItem } from '@/lib/open-ended-topic-source'
 
 export const runtime = 'nodejs'
 export const maxDuration = 120
@@ -21,8 +22,13 @@ const MONTHLY_LIMIT: Record<string, number> = { free: 10, silver: 30 }
 const BATCH = 5 // tek yapay zeka çağrısında en fazla soru
 
 function buildPrompt(input: { grade: string; subject: string; topic: string; excerpts: string[] }): string {
+  const figureRule = figureRequirement(input.subject, input.topic) === 'required'
+    ? 'ŞEKİL ZORUNLU: her soru için senaryoyla uyumlu bir şekil çiz (geometri: üçgen/dörtgen/çember + köşe harfleri ve verilen ölçüler; coğrafya: sade harita/kesit/grafik; matematik: sayı doğrusu, grafik, tablo-şema vb.).'
+    : 'Soru bir görselle daha anlaşılır olacaksa (diyagram, devre, grafik, hücre/sistem şeması, kuvvet/ışın çizimi) şekil çiz; gerekmiyorsa figureSvg alanını boş string bırak.'
   return `Sen MEB Ölçme, Değerlendirme ve Sınav Hizmetleri tarzında soru hazırlayan bir uzmansın.
 Aşağıda ${input.excerpts.length} adet KAYNAK PARÇA var. HER parça için bir tane SENARYO TABANLI AÇIK UÇLU soru hazırla (toplam ${input.excerpts.length} soru).
+
+ŞEKİL (figureSvg): senaryoyu ve soruyu destekleyen, öğrencinin cevabı için gereken sade bir SVG çizimi üret. Kurallar: <svg viewBox="0 0 400 260"> ile başla; yalnızca line, polyline, polygon, path, rect, circle, ellipse, text ve g etiketlerini kullan; beyaz/şeffaf zemin, siyah/koyu çizgiler (stroke="#222", fill="none" veya açık dolgu), okunaklı text (font-size 14-16, font-family="sans-serif"); köşe/nokta harflerini ve senaryoda VERİLEN ölçüleri yaz; CEVABI veya hesaplanacak değeri şekle YAZMA; oranlar mümkün olduğunca gerçekçi olsun; script, image, style, href kullanma. ${figureRule}
 
 Biçim: (1) 2-4 cümlelik kısa bir senaryo/durum, (2) senaryoya dayanan, öğrencinin kendi cümleleriyle cevaplayacağı açık uçlu soru (şık yok), (3) 3-4 kriterli dereceli puanlama anahtarı (rubrik), maxPoints toplamı 100.
 
@@ -42,12 +48,12 @@ Konu: ${input.topic}
 ${input.excerpts.map((text, i) => `KAYNAK PARÇA ${i + 1}:\n"""\n${text.replace(/"""/g, "'''")}\n"""`).join('\n\n')}
 
 SADECE şu JSON'u döndür (items dizisi tam ${input.excerpts.length} eleman, kaynak parça sırasıyla):
-{"items":[{"scenario":"...","question":"...","rubric":[{"criterion":"Kısa kriter adı","maxPoints":30,"description":"Tek ve somut tam puan koşulu (1 cümle, Türkçe)"}]}]}`
+{"items":[{"scenario":"...","question":"...","figureSvg":"<svg ...>...</svg> veya boş string","rubric":[{"criterion":"Kısa kriter adı","maxPoints":30,"description":"Tek ve somut tam puan koşulu (1 cümle, Türkçe)"}]}]}`
 }
 
 async function generateItems(userId: string, prompt: string, expected: number): Promise<PracticeItem[]> {
   const decision = await pickMeasuredQuizEngine({ bucketKey: `open-ended-practice-v1:${userId}` })
-  const run = (d: Parameters<typeof generateWithRoutedProvider>[0]) => generateWithRoutedProvider(d, { systemPrompt: '', userPrompt: prompt, maxTokens: 1400 * expected, operationTag: `open-ended-practice:${d.genEngineTag}`, userId })
+  const run = (d: Parameters<typeof generateWithRoutedProvider>[0]) => generateWithRoutedProvider(d, { systemPrompt: '', userPrompt: prompt, maxTokens: 3200 * expected, operationTag: `open-ended-practice:${d.genEngineTag}`, userId })
   let text: string
   try { text = (await run(decision)).text }
   catch (primary) {
@@ -60,6 +66,7 @@ async function generateItems(userId: string, prompt: string, expected: number): 
   return validatePracticeItems(parsed?.items, expected).map(item => ({
     scenario: stripForeignScripts(item.scenario), question: stripForeignScripts(item.question),
     rubric: item.rubric.map(r => ({ ...r, criterion: stripForeignScripts(r.criterion), description: stripForeignScripts(r.description) })),
+    figureSvg: item.figureSvg,
   }))
 }
 
@@ -114,11 +121,17 @@ export async function POST(req: NextRequest) {
     const { data: previous } = await db.from('open_ended_sessions').select('question_index').eq('user_id', user.id).eq('subject', subject).eq('topic', topic).not('question_index', 'is', null).order('question_index', { ascending: false }).limit(1)
     const baseIndex = previous?.length ? Number(previous[0].question_index) + 1 : 0
     const rows = items.map((item, i) => ({
-      user_id: user.id, grade, subject, topic, question_index: baseIndex + i, scenario: item.scenario, question: item.question, rubric: item.rubric,
+      user_id: user.id, grade, subject, topic, question_index: baseIndex + i, scenario: item.scenario, question: item.question, rubric: item.rubric, figure_svg: item.figureSvg || null,
       total_possible: item.rubric.reduce((sum, r) => sum + r.maxPoints, 0),
     }))
-    const { data: created, error } = await db.from('open_ended_sessions').insert(rows).select('id,scenario,question,rubric,total_possible')
+    const { data: created, error } = await db.from('open_ended_sessions').insert(rows).select('id,scenario,question,rubric,total_possible,figure_svg')
     if (error || !created?.length) return NextResponse.json({ error: 'Sorular kaydedilemedi.' }, { status: 500 })
+
+    // Açık uçlu soru havuzuna (şekilleriyle birlikte) ekle; hata soru üretimini bozmaz.
+    await Promise.all(items.map((item, i) => addToAusPool(db, {
+      source: 'student_ai', sourceRef: created[i]?.id ?? null, grade, subject, topic,
+      scenario: item.scenario, question: item.question, rubric: item.rubric, figureSvg: item.figureSvg,
+    })))
 
     await db.from('profiles').update({
       monthly_test_count: (profile.monthly_test_count || 0) + created.length,
@@ -128,7 +141,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       requested: count,
-      questions: created.map(row => ({ sessionId: row.id, scenario: row.scenario, question: row.question, rubric: row.rubric, totalPossible: row.total_possible })),
+      questions: created.map(row => ({ sessionId: row.id, scenario: row.scenario, question: row.question, rubric: row.rubric, totalPossible: row.total_possible, figureSvg: row.figure_svg || null })),
     })
   } catch (error) {
     return errorResponse('open-ended/practice-batch', error, 'Bir hata oluştu, tekrar dene.')

@@ -46,3 +46,18 @@ test('AI çıktısı doğrulanır: eksik/çok kısa/rubriksiz öğeler elenir, r
   assert.deepEqual(validatePracticeItems('bozuk', 5), [])
   assert.equal(validatePracticeItems([good, good, good], 2).length, 2)
 })
+
+import { figureRequirement } from '../lib/open-ended-topic-source'
+
+test('serbest çalışma: şekil zorunluluğu ve şekil doğrulaması', () => {
+  assert.equal(figureRequirement('Matematik', 'Geometrik Şekiller'), 'required')
+  assert.equal(figureRequirement('Coğrafya', ''), 'required')
+  assert.equal(figureRequirement('Türkçe', 'Okuma'), 'optional')
+  const items = validatePracticeItems([{
+    scenario: 'AB=AC olan ikizkenar ABC üçgeninde BC=10 cm dir.', question: 'BT uzunluğunu bulunuz.',
+    figureSvg: '<svg viewBox="0 0 10 10" onload="x()"><script>1</script><line x1="0" y1="0" x2="5" y2="5" stroke="#222"/></svg>',
+    rubric: [{ criterion: 'Yöntem', maxPoints: 50, description: 'a' }, { criterion: 'Sonuç', maxPoints: 50, description: 'b' }],
+  }], 5)
+  assert.ok(items[0].figureSvg?.includes('<line'))
+  assert.ok(!items[0].figureSvg?.includes('script'))
+})
