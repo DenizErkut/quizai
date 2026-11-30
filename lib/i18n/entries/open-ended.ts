@@ -93,4 +93,10 @@ export const openEndedEntries: Entry[] = [
   ['Döküm hazırlanıyor…', 'Preparing the sheet…', 'Blatt wird vorbereitet…', 'Préparation de la feuille…', 'Preparando la hoja…', 'جارٍ تحضير الورقة…'],
   ['🖨️ QR\'lı dökümü yazdır', '🖨️ Print the QR-coded sheet', '🖨️ QR-Code-Blatt drucken', '🖨️ Imprimer la feuille avec code QR', '🖨️ Imprimir la hoja con código QR', '🖨️ طباعة الورقة برمز QR'],
   ['İstenen {n} sorudan {m} tanesi üretilebildi.', 'Only {m} of the {n} requested questions could be generated.', 'Von den {n} gewünschten Fragen konnten nur {m} erstellt werden.', 'Seules {m} questions sur les {n} demandées ont pu être générées.', 'Solo se pudieron generar {m} de las {n} preguntas solicitadas.', 'تعذّر إنشاء سوى {m} من أصل {n} من الأسئلة المطلوبة.'],
+  ['{subject} serbest çalışma', '{subject} free study', '{subject} freies Üben', '{subject} : étude libre', '{subject}: estudio libre', '{subject}: دراسة حرة'],
+  ['📄 {n} konu', '📄 {n} topics', '📄 {n} Themen', '📄 {n} sujets', '📄 {n} temas', '📄 {n} مواضيع'],
+  ['📄 serbest çalışma', '📄 free study', '📄 freies Üben', '📄 étude libre', '📄 estudio libre', '📄 دراسة حرة'],
+  ['Konuları gör →', 'View topics →', 'Themen ansehen →', 'Voir les sujets →', 'Ver temas →', 'عرض المواضيع ←'],
+  ['Konuları gizle', 'Hide topics', 'Themen ausblenden', 'Masquer les sujets', 'Ocultar temas', 'إخفاء المواضيع'],
+  ['🖨️ Çözülmemiş soruları yeniden yazdır', '🖨️ Reprint unsolved questions', '🖨️ Ungelöste Fragen erneut drucken', '🖨️ Réimprimer les questions non résolues', '🖨️ Reimprimir las preguntas sin resolver', '🖨️ إعادة طباعة الأسئلة غير المحلولة'],
 ]
