@@ -16,6 +16,7 @@ import { gradeKeyFromProfile, isSelectableOpenEndedTopic, loadOpenEndedCatalog }
 import { exampleBlock, pickExamples, scenarioLabel, sanitizeFigureSvg, sanitizeAnswerTable, type ScenarioRubricItem } from '@/lib/open-ended-scenarios'
 import { gradeNumberOf } from '@/lib/written-exam'
 import { addToAusPool } from '@/lib/aus-pool'
+import { isForeignLanguageSubject } from '@/lib/foreign-language'
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -39,19 +40,6 @@ function stripForeignScripts(text: string): string {
 // "Future tense (will/going to)" konusunda öğrenci İngilizce (doğru
 // şekilde will/going to kullanarak) cevap verse bile grade-open-ended
 // tarafında "yanlış dil" diye 0 puan almasına yol açıyordu.
-const FOREIGN_LANGUAGE_SUBJECTS = new Set([
-  'ingilizce', 'almanca', 'fransızca', 'fransizca', 'ispanyolca',
-  'arapça', 'arapca', 'rusça', 'rusca', 'italyanca', 'çince', 'cince',
-  'japonca', 'korece',
-])
-function isForeignLanguageSubject(subject: string): boolean {
-  // .toLowerCase() (locale'siz) KULLANMA: JS'de 'İ'.toLowerCase() -> 'i̇'
-  // (nokta ayrı bir combining karakter olarak kalır) üretir, düz 'i' ile
-  // ASLA eşleşmez — "İngilizce" gibi büyük noktalı İ ile başlayan tüm ders
-  // adları bu yüzden hiç tanınmıyordu (bkz. app/api/generate-quiz/route.ts
-  // içindeki aynı düzeltme — kod tabanında zaten bilinen bir sorun).
-  return FOREIGN_LANGUAGE_SUBJECTS.has(subject.trim().toLocaleLowerCase('tr'))
-}
 
 function getLevel(grade: string): string {
   const g = grade?.toLowerCase() || ''

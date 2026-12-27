@@ -4,6 +4,7 @@ import { CLAUDE_SONNET, SONNET_PARAMS, responseText, sonnetTokens } from '@/lib/
 import Anthropic from '@anthropic-ai/sdk'
 import { logAnthropicUsage } from '@/lib/ai-usage'
 import { maskPii } from '@/lib/ai-gateway/pii-guard'
+import { isForeignLanguageSubject } from '@/lib/foreign-language'
 
 const anthropic = new Anthropic()
 
@@ -20,19 +21,6 @@ export function stripForeignScripts(text: string): string {
 // generate-open-ended/route.ts'teki AYNI mantık — bu derslerde öğrencinin
 // cevabının hedef dilde olması BEKLENEN/DOĞRU davranıştır, "yanlış dil"
 // diye reddedilmemeli. (Bkz. o dosyadaki uzun açıklama.)
-const FOREIGN_LANGUAGE_SUBJECTS = new Set([
-  'ingilizce', 'almanca', 'fransızca', 'fransizca', 'ispanyolca',
-  'arapça', 'arapca', 'rusça', 'rusca', 'italyanca', 'çince', 'cince',
-  'japonca', 'korece',
-])
-function isForeignLanguageSubject(subject: string): boolean {
-  // .toLowerCase() (locale'siz) KULLANMA: JS'de 'İ'.toLowerCase() -> 'i̇'
-  // (nokta ayrı bir combining karakter olarak kalır) üretir, düz 'i' ile
-  // ASLA eşleşmez — "İngilizce" gibi büyük noktalı İ ile başlayan tüm ders
-  // adları bu yüzden hiç tanınmıyordu (bkz. app/api/generate-quiz/route.ts
-  // içindeki aynı düzeltme — kod tabanında zaten bilinen bir sorun).
-  return FOREIGN_LANGUAGE_SUBJECTS.has((subject || '').trim().toLocaleLowerCase('tr'))
-}
 
 export type GradableSession = {
   grade?: string | null; subject?: string | null; scenario: string; question: string

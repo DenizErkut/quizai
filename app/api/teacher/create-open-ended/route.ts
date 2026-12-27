@@ -20,6 +20,7 @@ import { pickMeasuredQuizEngine } from '@/lib/ai-gateway/measured-quiz-router'
 import { createClient } from '@/lib/supabase/server-create-client'
 import { verifyQuestionWithOpenAI } from '@/lib/openai'
 import { internalOrigin } from '@/lib/internal-origin'
+import { isForeignLanguageSubject } from '@/lib/foreign-language'
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -44,10 +45,6 @@ function getLevel(grade: string): string {
 // 2026'da bulunan ve düzeltilen AYNI hata burada da vardı: öğretmen bir
 // İngilizce açık uçlu ödevi oluştururken senaryo+soru tamamen Türkçe
 // üretiliyordu. Aynı çözüm.
-const FOREIGN_LANGUAGE_SUBJECTS = ['ingilizce', 'almanca', 'fransızca', 'fransizca', 'ispanyolca', 'arapça', 'arapca', 'rusça', 'rusca', 'italyanca', 'çince', 'cince', 'japonca', 'korece']
-function isForeignLanguageSubject(subject: string): boolean {
-  return FOREIGN_LANGUAGE_SUBJECTS.includes(subject.trim().toLocaleLowerCase('tr'))
-}
 
 function buildPrompt(level: string, grade: string, subject: string, topic: string, mebContext: string): string {
   const mebSection = mebContext
