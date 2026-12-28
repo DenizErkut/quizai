@@ -121,6 +121,7 @@ export async function POST(req: NextRequest) {
     // PDF'teki şekilleri sorulara ekle (soru sırası = PDF'teki soru numarası).
     let imageCount = 0
     let imageDropped: number[] = []
+    let figureFailed = false
     if (pdfBytes) {
       try {
         const { byNumber, dropped } = await cropFigures(pdfBytes, questions.length)
@@ -134,10 +135,12 @@ export async function POST(req: NextRequest) {
           imageCount++
         }
       } catch (figureError) {
+        // Sessizce yutma: yönetici şekillerin neden gelmediğini görsün ("PDF'den şekilleri getir" ile yeniden denenebilir).
+        figureFailed = true
         console.error('[written-exam-parse] şekil kırpma', figureError instanceof Error ? figureError.message : figureError)
       }
     }
-    return NextResponse.json({ questions, warnings, characters: text.length, imageCount, imageDropped })
+    return NextResponse.json({ questions, warnings, characters: text.length, imageCount, imageDropped, figureFailed, figureNumbers: questions.map((q, i) => q.figureImage ? i + 1 : 0).filter(Boolean) })
   } catch (error) {
     console.error('[written-exam-parse]', error instanceof Error ? error.message : error)
     return NextResponse.json({ error: 'Dosya yapılandırılamadı, tekrar deneyin.' }, { status: 500 })
