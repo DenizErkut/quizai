@@ -114,7 +114,12 @@ import { documentCode, hasPerPageQr } from '../lib/learning-print'
 
 test('yazılı QR: yük biçimi gidiş-dönüş, her soru ayrı sayfada ve kendi QR\'ı ile basılır', async () => {
   const setId = '1d9b3b33-0000-4000-8000-000000000000'
-  assert.deepEqual(parseWrittenQr(writtenQrPayload(setId, 3, 'T')), { setId, position: 3, kind: 'T' })
+  assert.deepEqual(parseWrittenQr(writtenQrPayload(setId, 3, 'T')), { setId, position: 3, kind: 'T', studentId: null })
+  const studentId = 'aaaaaaaa-1111-4222-8333-444444444444'
+  assert.deepEqual(parseWrittenQr(writtenQrPayload(setId, 2, 'S', studentId)), { setId, position: 2, kind: 'S', studentId })
+  assert.equal(parseWrittenQr(`PRATIUM-WY:${setId}:2:S:not-a-uuid`), null)
+  const sheet = writtenExamStudentSheetHtml([{ position: 1, title: '', scenario: '', question: 'Q', maxPoints: 5 }], { code: 'X', meta: 'm', studentName: 'Ayşe Yılmaz' })
+  assert.match(sheet, /Ad Soyad: <strong>Ayşe Yılmaz<\/strong>/)
   assert.equal(parseWrittenQr('PRATIUM-OE:x'), null)
   const qs = await attachWrittenQrs([{ position: 1, title: '', scenario: '', question: 'A', maxPoints: 5 }, { position: 2, title: '', scenario: '', question: 'B', maxPoints: 5 }], setId)
   assert.notEqual(qs[0].qrDataUrl, qs[1].qrDataUrl)
