@@ -211,6 +211,7 @@ export default function TeacherDashboard() {
           { key: 'performance', label: tr('📈 Analiz'), group: 'c' },
           { key: 'reports', label: tr('📋 RAPORLAR'), href: '/teacher/reports', group: 'c' },
           { key: 'import', label: tr('📥 Not İçe Aktar'), href: '/teacher/import-grades', group: 'c' },
+          { key: 'written', label: '📝 Yazılı Çıktısı', href: '/teacher/yazili', group: 'c' },
           { key: 'notify', label: tr('🔔 Bildirim'), group: 'd' },
           { key: 'institutions', label: tr('🏢 Kurumlar'), group: 'd' },
           { key: 'report', label: tr('🔧 Hata Bildir'), group: 'd' },

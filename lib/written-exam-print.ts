@@ -6,20 +6,22 @@ import { printFigure } from './open-ended-print'
 
 export type PrintableWrittenQuestion = { position: number; title: string; scenario: string; question: string; maxPoints: number; figureSvg?: string | null; figureImage?: string | null; qrDataUrl?: string }
 
-/** Sayfaya özel QR: set + soru numarası (+ 'S' öğrenci kâğıdı / 'T' öğretmen nüshası). Yalnızca dahili kimlikler taşır. */
+export type PrintableWrittenKey = PrintableWrittenQuestion & { rubric: Array<{ criterion: string; maxPoints: number; description?: string }>; answerKey?: string }
+
+/** Sayfaya özel QR: set + soru numarası (+ 'S' öğrenci kâğıdı / 'T' öğretmen nüshası) ve isteğe bağlı öğrenci kimliği
+ *  (öğretmen sınıf dökümü). Yalnızca dahili kimlikler taşır; ad, T.C. vb. içermez. */
 export const WY_QR_PREFIX = 'PRATIUM-WY:'
-export function writtenQrPayload(setId: string, position: number, kind: 'S' | 'T' = 'S'): string { return `${WY_QR_PREFIX}${setId}:${position}:${kind}` }
-export function parseWrittenQr(text: string | null | undefined): { setId: string; position: number; kind: 'S' | 'T' } | null {
-  const match = /^PRATIUM-WY:([0-9a-f-]{36}):(\d{1,3}):([ST])$/i.exec(text || '')
-  return match ? { setId: match[1], position: Number(match[2]), kind: match[3].toUpperCase() as 'S' | 'T' } : null
+export function writtenQrPayload(setId: string, position: number, kind: 'S' | 'T' = 'S', studentId?: string): string { return `${WY_QR_PREFIX}${setId}:${position}:${kind}${studentId ? `:${studentId}` : ''}` }
+export function parseWrittenQr(text: string | null | undefined): { setId: string; position: number; kind: 'S' | 'T'; studentId: string | null } | null {
+  const match = /^PRATIUM-WY:([0-9a-f-]{36}):(\d{1,3}):([ST])(?::([0-9a-f-]{36}))?$/i.exec(text || '')
+  return match ? { setId: match[1], position: Number(match[2]), kind: match[3].toUpperCase() as 'S' | 'T', studentId: match[4] || null } : null
 }
 
-/** Her soru için sayfaya özel QR üretir (öğrenci kâğıdı); öğretmen nüshası için kind='T'. */
-export async function attachWrittenQrs<T extends { position: number }>(questions: T[], setId: string, kind: 'S' | 'T' = 'S'): Promise<Array<T & { qrDataUrl: string }>> {
+/** Her soru için sayfaya özel QR üretir (öğrenci kâğıdı); öğretmen nüshası için kind='T'; öğretmen dökümünde studentId verilir. */
+export async function attachWrittenQrs<T extends { position: number }>(questions: T[], setId: string, kind: 'S' | 'T' = 'S', studentId?: string): Promise<Array<T & { qrDataUrl: string }>> {
   const QRCode = (await import('qrcode')).default
-  return Promise.all(questions.map(async q => ({ ...q, qrDataUrl: await QRCode.toDataURL(writtenQrPayload(setId, q.position, kind), { width: 240, margin: 1 }) })))
+  return Promise.all(questions.map(async q => ({ ...q, qrDataUrl: await QRCode.toDataURL(writtenQrPayload(setId, q.position, kind, studentId), { width: 240, margin: 1 }) })))
 }
-export type PrintableWrittenKey = PrintableWrittenQuestion & { rubric: Array<{ criterion: string; maxPoints: number; description?: string }>; answerKey?: string }
 
 const STYLE = `<style>
 .wy-meta{font-size:9.5pt;color:#555;margin:0 0 10pt}
@@ -58,9 +60,9 @@ function qrImg(q: { qrDataUrl?: string }): string {
 }
 
 /** Her soru AYRI sayfada ve sayfaya özel QR ile basılır (fotoğraflanan sayfa QR'dan sete/soruya eşlenir). */
-export function writtenExamStudentSheetHtml(questions: PrintableWrittenQuestion[], options: { code: string; meta: string }): string {
+export function writtenExamStudentSheetHtml(questions: PrintableWrittenQuestion[], options: { code: string; meta: string; studentName?: string }): string {
   return `${STYLE}${questions.map((q, index) => `<section class="wy-question">${qrImg(q)}
-<div class="wy-head">${index === 0 ? `<p class="wy-meta">${escapePrintText(options.meta)} · Her soruyu altındaki alana, soru numarasını belirterek yazınız.</p>` : ''}<p class="wy-code">Kâğıt kodu: <strong>${escapePrintText(options.code)}</strong> · Soru ${q.position}/${questions.length}</p></div>
+<div class="wy-head">${index === 0 ? `${options.studentName ? `<p style="margin:0 0 4pt">Ad Soyad: <strong>${escapePrintText(options.studentName)}</strong></p>` : ''}<p class="wy-meta">${escapePrintText(options.meta)} · Her soruyu altındaki alana, soru numarasını belirterek yazınız.</p>` : ''}<p class="wy-code">Kâğıt kodu: <strong>${escapePrintText(options.code)}</strong> · Soru ${q.position}/${questions.length}</p></div>
 <h2>Soru ${q.position}${q.title ? ` · ${printableMath(q.title)}` : ''} <span style="font-weight:400;font-size:10pt">(${q.maxPoints} puan)</span></h2>
 <div class="print-passage" style="${q.scenario ? '' : 'display:none'}">${richPrintHtml(q.scenario)}</div>${printFigure(q)}<div style="font-weight:600">${richPrintHtml(q.question)}</div>
 <div class="wy-lines">${Array.from({ length: answerLinesFor(q.maxPoints) }, () => '<div class="wy-line"></div>').join('')}</div></section>`).join('')}`
