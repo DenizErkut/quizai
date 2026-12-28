@@ -2,8 +2,9 @@
 // ve öğretmen nüshası (puanlama anahtarı). Kâğıt kodu, öğrencinin fotoğrafladığı cevap kâğıdını sete eşlemek için basılır.
 import { escapePrintText, printableMath } from './learning-print'
 import { splitTextBlocks } from './written-exam'
+import { printFigure } from './open-ended-print'
 
-export type PrintableWrittenQuestion = { position: number; title: string; scenario: string; question: string; maxPoints: number }
+export type PrintableWrittenQuestion = { position: number; title: string; scenario: string; question: string; maxPoints: number; figureSvg?: string | null; figureImage?: string | null }
 export type PrintableWrittenKey = PrintableWrittenQuestion & { rubric: Array<{ criterion: string; maxPoints: number; description?: string }>; answerKey?: string }
 
 const STYLE = `<style>
@@ -15,6 +16,7 @@ const STYLE = `<style>
 .wy-table td,.wy-table th{font-size:10.5pt;padding:4pt 8pt}
 .wy-table th{background:#eee}
 .wy-break{break-before:page}
+.wy-question img{break-inside:avoid}
 </style>`
 
 /** "A | B | C" satırlarını tabloya çeviren yazdırma HTML'i; diğer metin olduğu gibi (satır sonları korunur). */
@@ -36,7 +38,7 @@ export function writtenSheetCode(setId: string): string {
 export function writtenExamStudentSheetHtml(questions: PrintableWrittenQuestion[], options: { code: string; meta: string }): string {
   return `${STYLE}<p class="wy-meta">${escapePrintText(options.meta)} · Kâğıt kodu: <strong>${escapePrintText(options.code)}</strong> · Her soruyu altındaki alana, soru numarasını belirterek yazınız.</p>
 ${questions.map(q => `<section class="wy-question"><h2>Soru ${q.position}${q.title ? ` · ${printableMath(q.title)}` : ''} <span style="font-weight:400;font-size:10pt">(${q.maxPoints} puan)</span></h2>
-<div class="print-passage" style="${q.scenario ? '' : 'display:none'}">${richPrintHtml(q.scenario)}</div><div style="font-weight:600">${richPrintHtml(q.question)}</div>
+<div class="print-passage" style="${q.scenario ? '' : 'display:none'}">${richPrintHtml(q.scenario)}</div>${printFigure(q)}<div style="font-weight:600">${richPrintHtml(q.question)}</div>
 <div class="wy-lines">${Array.from({ length: answerLinesFor(q.maxPoints) }, () => '<div class="wy-line"></div>').join('')}</div></section>`).join('')}`
 }
 

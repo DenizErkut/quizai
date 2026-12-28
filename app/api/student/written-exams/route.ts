@@ -80,9 +80,9 @@ export async function POST(req: NextRequest) {
     if (!body.setId) return NextResponse.json({ error: 'setId gerekli.' }, { status: 400 })
     const set = await accessibleSet(db, body.setId, profile)
     if (!set) return NextResponse.json({ error: 'Bu yazılı sana açık değil.' }, { status: 404 })
-    const { data: rows } = await db.from('written_exam_questions').select('position,title,scenario,question,max_points').eq('set_id', set.id).order('position')
+    const { data: rows } = await db.from('written_exam_questions').select('position,title,scenario,question,max_points,figure_svg,figure_image').eq('set_id', set.id).order('position')
     return NextResponse.json({ title: set.title, subject: set.subject, gradeNumber: set.grade_number, term: set.term, examNumber: set.exam_number,
-      questions: (rows || []).map(row => ({ position: row.position, title: row.title, scenario: row.scenario, question: row.question, maxPoints: row.max_points })) })
+      questions: (rows || []).map(row => ({ position: row.position, title: row.title, scenario: row.scenario, question: row.question, maxPoints: row.max_points, figureSvg: row.figure_svg || null, figureImage: row.figure_image || null })) })
   }
 
   if (body.action === 'start') {

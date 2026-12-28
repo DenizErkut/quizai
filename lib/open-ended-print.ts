@@ -33,7 +33,8 @@ const SHEET_STYLE = `<style>
 .oe-page-break{break-before:page}
 </style>`
 
-function printFigure(item: PrintableOpenEnded): string {
+/** Soru şekli (PDF'ten kırpılan PNG/JPEG ya da SVG) yazdırma HTML'i; yazılı sınav çıktısı da bunu kullanır. */
+export function printFigure(item: { figureImage?: string | null; figureSvg?: string | null }): string {
   if (item.figureImage && /^data:image\/(png|jpeg);base64,/.test(item.figureImage)) return `<p style="text-align:center"><img alt="" style="max-width:100%;max-height:80mm" src="${escapePrintText(item.figureImage)}"></p>`
   return item.figureSvg ? `<p style="text-align:center"><img alt="" style="max-width:100%;max-height:70mm" src="${escapePrintText(svgDataUri(item.figureSvg))}"></p>` : ''
 }

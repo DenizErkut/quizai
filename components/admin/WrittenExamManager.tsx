@@ -166,6 +166,7 @@ export default function WrittenExamManager() {
       const items = (data.questions as Array<Record<string, unknown>>).map(q => ({
         position: Number(q.position), title: String(q.title || ''), scenario: String(q.scenario || ''), question: String(q.question || ''),
         maxPoints: Number(q.max_points) || 0, rubric: (q.rubric as Criterion[]) || [], answerKey: String(q.answer_key || ''),
+        figureSvg: q.figure_svg ? String(q.figure_svg) : null, figureImage: q.figure_image ? String(q.figure_image) : null,
       }))
       const [{ writtenExamStudentSheetHtml, writtenExamTeacherKeyHtml, writtenSheetCode }, { printLearningDocument }] = await Promise.all([import('@/lib/written-exam-print'), import('@/lib/learning-print')])
       const code = writtenSheetCode(set.id)
