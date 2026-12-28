@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Gercek bir Supabase projesine baglanmayan sahte degerler: build ve e2e yalnizca modullerin
+  # yuklenebilmesi icin bunlara ihtiyac duyar (bkz. playwright.config.ts).
+  NEXT_PUBLIC_SUPABASE_URL: https://e2e.supabase.invalid
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiJ9.invalid
+  SUPABASE_SERVICE_ROLE_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.invalid
+
+jobs:
+  checks:
+    name: Typecheck, unit tests, lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx tsc --noEmit
+      # tests/ altindaki birim testleri (guvenlik/yetki kurallari dahil).
+      - run: npm run test:unit
+      # ESLint cirpasi: dosya basina hata sayisi .eslint-baseline.json'daki sayiyi asamaz (yeni dosyalar 0 hata ile baslar).
+      - name: ESLint ratchet
+        if: github.event_name == 'pull_request'
+        run: node scripts/lint-ratchet.mjs "origin/${{ github.base_ref }}"
+      # Bilgi amacli: yuksek siddette aciklik varsa raporlar, derlemeyi durdurmaz.
+      - run: npm run audit:production
+        continue-on-error: true
+
+  build:
+    name: Next.js build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/cache@v4
+        with:
+          path: .next/cache
+          key: nextjs-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('**/*.ts', '**/*.tsx') }}
+          restore-keys: nextjs-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
+      - run: npm ci
+      - run: npm run build
+
+  e2e:
+    name: E2E (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      # e2e/ altindaki tum testler (tenant-isolation dahil).
+      - run: npm run e2e
+      - name: Upload failure artefacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore

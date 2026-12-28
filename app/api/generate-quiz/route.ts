@@ -54,6 +54,7 @@ import { filterRowsByUserScope } from '@/lib/location/resource-scope'
 import { isSameGradeSource } from '@/lib/meb-source-scope'
 import { visualProfileForSubject, visualQuotaFor, isGeometryRequest, GEOMETRY_VISUAL_RATIO, VERBAL_VISUAL_RATIO } from '@/lib/visual-quota-policy'
 import { internalOrigin } from '@/lib/internal-origin'
+import { isForeignLanguageSubject } from '@/lib/foreign-language'
 
 const anthropic = new Anthropic()
 const supabase = createClient(
@@ -706,8 +707,7 @@ function buildPrompt(type: string, topic: string, grade: string, difficulty: str
   // dersinde SADECE açıklamalar için geçerli -- örnek cümleler/kelimeler/
   // gramer yapıları o dilde (İngilizce) kalmalı, Türkçe'ye çevrilmemeli.
   const subjectLine = subject ? `Ders: ${subject}.` : ''
-  const FOREIGN_LANGUAGE_SUBJECTS = ['ingilizce', 'almanca', 'fransızca', 'fransizca', 'ispanyolca', 'arapça', 'arapca', 'rusça', 'rusca', 'italyanca', 'çince', 'cince', 'japonca', 'korece']
-  const isLanguageCourse = !!subject && FOREIGN_LANGUAGE_SUBJECTS.includes(subject.trim().toLocaleLowerCase('tr'))
+  const isLanguageCourse = isForeignLanguageSubject(subject)
   // 18 Ağustos 2026'da güçlendirildi: eski metin sadece "örnek cümleler
   // İngilizce kalsın" diyordu, soru KÖKÜNÜN (q alanı) ve ŞIKLARIN kendisinin
   // Türkçe kalmasına hiçbir engel koymuyordu (öğrenci geri bildirimi: "Aşağıdaki
@@ -1705,12 +1705,7 @@ export async function POST(req: NextRequest) {
     // aşağı akışın (prompt, doğrulama, DB kaydı/PDF etiketi) HEPSİNİN aynı
     // doğru dili kullanmasını sağlıyoruz — aksi halde test kaydında/PDF
     // çıktısında "Dil: Türkçe" yazıp öğrenciyi/veliyi yanıltmaya devam eder.
-    const FOREIGN_LANGUAGE_SUBJECTS_SET = new Set([
-      'ingilizce', 'almanca', 'fransızca', 'fransizca', 'ispanyolca',
-      'arapça', 'arapca', 'rusça', 'rusca', 'italyanca', 'çince', 'cince',
-      'japonca', 'korece',
-    ])
-    const isLanguageCourseSubject = !!subject && FOREIGN_LANGUAGE_SUBJECTS_SET.has(subject.trim().toLocaleLowerCase('tr'))
+    const isLanguageCourseSubject = isForeignLanguageSubject(subject)
     const effectiveLang = isLanguageCourseSubject ? subject : lang
 
     // Tekrar eden soruları önle

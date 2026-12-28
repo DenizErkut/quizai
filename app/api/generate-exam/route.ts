@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto'
 import { generateWithRoutedProvider } from '@/lib/ai-gateway/quiz-provider-router'
 import { pickMeasuredQuizEngine } from '@/lib/ai-gateway/measured-quiz-router'
 import { filterRowsByUserScope, userScopeOrDefault } from '@/lib/location/resource-scope'
+import { isForeignLanguageSubject } from '@/lib/foreign-language'
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -25,12 +26,6 @@ type ExamKey = keyof typeof EXAM_FORMATS
 // buradaki prompt tamamen ayrı ve dil farkındalığı sıfırdı, LGS'nin
 // "İngilizce" bölümü dahil her şey doğrudan Türkçe üretiliyordu. Kullanıcı
 // geri bildirimiyle bulundu, aynı kural burada da uygulanıyor.
-const FOREIGN_LANGUAGE_SUBJECTS = ['ingilizce', 'almanca', 'fransızca', 'fransizca', 'ispanyolca', 'arapça', 'arapca', 'rusça', 'rusca', 'italyanca', 'çince', 'cince', 'japonca', 'korece']
-function isForeignLanguageSubject(subject: string): boolean {
-  // .toLowerCase() (locale'siz) KULLANMA: JS'de 'İ'.toLowerCase() -> 'i̇'
-  // üretir, düz 'i' ile eşleşmez — "İngilizce" hiç tanınmazdı.
-  return FOREIGN_LANGUAGE_SUBJECTS.includes(subject.trim().toLocaleLowerCase('tr'))
-}
 
 type ExamQuestion = {
   q: string
