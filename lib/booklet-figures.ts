@@ -114,8 +114,10 @@ export type FigurePageResult = { pageCount: number; lastQuestion: number; figure
 const SCALE = 2
 /** Kırpılan şekil dosyasının en büyük boyutu: base64 hâli FIGURE_IMAGE_MAX_CHARS (900.000) karakteri aşmamalı. */
 const MAX_FIGURE_BYTES = 640_000
+/** Sayfa işleme ölçeğinde (SCALE=2) en az şekil yüksekliği; tablo başlık şeritleri bunun altında kalır. */
+const MIN_FIGURE_HEIGHT = 100
 // Bu başlıklar sorulardan sonra gelen bölümlerin (cevap anahtarı, kazanım tablosu…) başlangıcıdır; soru şekli sayılmaz.
-const END_OF_QUESTIONS = /^\s*(?:cevap\s+anahtar[ıi]|soru\s*-\s*kazan[ıi]m\s+e[sş]le[sş]tirme\s+tablosu|kazan[ıi]m\s+e[sş]le[sş]tirme\s+tablosu|puanlama\s+(?:anahtar[ıi]|k[ıi]lavuzu)|değerlendirme\s+ölçeği)\s*:?\s*$/iu
+const END_OF_QUESTIONS = /^\s*(?:cevap\s+anahtar[ıi]|soru\s*-\s*kazan[ıi]m\s+e[sş]le[sş]tirme\s+tablosu|kazan[ıi]m\s+e[sş]le[sş]tirme\s+tablosu|puanlama\s+(?:anahtar[ıi]|k[ıi]lavuzu)|değerlendirme\s+ölçeği|aç[ıi]klamal[ıi]\s+cevap\s+anahtar[ıi]|kazan[ıi]m\s+ve\s+puan\s+da[ğg][ıi]l[ıi]m[ıi]|öğretmen\s+bölümü)\s*:?\s*$/iu
 
 type Ctx2d = { fillStyle: unknown; fillRect(x: number, y: number, w: number, h: number): void; drawImage(image: unknown, sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number): void }
 type CanvasLike = { width: number; height: number; getContext(type: '2d'): Ctx2d; toBuffer(mime: 'image/png'): Buffer; toBuffer(mime: 'image/jpeg', quality?: number): Buffer }
@@ -143,9 +145,16 @@ export function encodeFigureWithinLimit(source: CanvasLike, createCanvas: (w: nu
   return null
 }
 // "6. Sınıf | …" page footers are not question starts.
-const MARKER = /^\s*(?:[Ss][Oo][Rr][Uu]\s*)?(\d{1,4})\s*(?:\||[.)])(?!\s*[Ss][ıiIİ]n[ıiIİ]f)/u
+// "7. SINIF FEN BİLİMLERİ" sayfa başlığı da soru işareti sayılmasın diye "sınıf" büyük/küçük harf fark etmeksizin dışlanır.
+const MARKER = /^\s*(?:[Ss][Oo][Rr][Uu]\s*)?(\d{1,4})\s*(?:\||[.)])(?!\s*[Ss][ıiIİ][nN][ıiIİ][fF])/u
 // "SORU 4 (15 puan)" / "Soru 4" başlığı: ayraç yok, numaradan sonra boşluk, parantez ya da satır sonu gelir.
 const WORD_MARKER = /^\s*[Ss][Oo][Rr][Uu]\s*(\d{1,4})(?![\d.)|])(?=\s|\(|:|-|–|$)/u
+
+/** Bir metin parçası soru başlangıcıysa soru numarasını döndürür ("6. Soru", "SORU 4 (15 puan)"), değilse null. */
+export function questionMarkerNumber(text: string): number | null {
+  const match = MARKER.exec(text) || WORD_MARKER.exec(text)
+  return match ? Number(match[1]) : null
+}
 
 export async function figuresForPages(
   pdf: Uint8Array,
@@ -185,8 +194,8 @@ export async function figuresForPages(
       }
       const candidates: Marker[] = []
       for (const text of texts) {
-        const match = MARKER.exec(text.str) || WORD_MARKER.exec(text.str)
-        if (match && text.box.left < width * 0.2) candidates.push({ n: Number(match[1]), top: text.box.top, x: text.box.left })
+        const number = questionMarkerNumber(text.str)
+        if (number !== null && text.box.left < width * 0.2) candidates.push({ n: number, top: text.box.top, x: text.box.left })
       }
       let markers = acceptMarkers(candidates, options.knownNumbers, last)
       // Cevap anahtarı / kazanım tablosu bölümü başlayınca sonraki alan soru şekli sayılmaz.
@@ -223,7 +232,8 @@ export async function figuresForPages(
         const clamped = clampCrop({ left, right, top: Math.max(top, Math.floor(box.top) - pad), bottom: Math.min(bottom, Math.ceil(box.bottom) + pad) }, box, texts)
         const cropTop = Math.floor(clamped.top), cropBottom = Math.ceil(clamped.bottom)
         const cropW = right - left, cropH = cropBottom - cropTop
-        if (cropW < 60 || cropH < 50) continue
+        // Çok alçak kırpma (ör. tablonun koyu başlık şeridi) şekil değildir; tablolar metin olarak soruya işlenir.
+        if (cropW < 60 || cropH < MIN_FIGURE_HEIGHT) continue
         const outScale = Math.min(1, 1000 / cropW)
         const out = createCanvas(Math.max(1, Math.round(cropW * outScale)), Math.max(1, Math.round(cropH * outScale)))
         const outCtx = out.getContext('2d')

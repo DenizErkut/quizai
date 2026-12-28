@@ -43,6 +43,8 @@ const securityHeaders = [
   { key: 'Reporting-Endpoints', value: 'csp-endpoint="/api/csp-report"' },
 ]
 
+const pdfFigureFiles = ['./node_modules/pdfjs-dist/legacy/build/**', './node_modules/pdfjs-dist/standard_fonts/**', './node_modules/@napi-rs/canvas*/**']
+
 const nextConfig: NextConfig = {
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }]
@@ -60,8 +62,12 @@ const nextConfig: NextConfig = {
   // Native Node bindings must stay external to Turbopack's ESM chunks.
   serverExternalPackages: ['pdf-parse', '@resvg/resvg-js', 'pdfjs-dist', '@napi-rs/canvas'],
   // pdfjs loads its worker and standard fonts from disk at runtime.
+  // lib/booklet-figures.ts (şekil kırpma) çalışma anında pdf.worker.mjs'i dinamik import eder; izleme bunu göremediği için
+  // şekil çıkaran HER route burada listelenmelidir, yoksa üretimde "Cannot find module .../pdf.worker.mjs" hatası alınır.
   outputFileTracingIncludes: {
-    '/api/admin/exam-upload': ['./node_modules/pdfjs-dist/legacy/build/**', './node_modules/pdfjs-dist/standard_fonts/**', './node_modules/@napi-rs/canvas*/**'],
+    '/api/admin/exam-upload': pdfFigureFiles,
+    '/api/admin/written-exam/parse': pdfFigureFiles,
+    '/api/admin/open-ended-scenarios/parse': pdfFigureFiles,
   },
 }
 

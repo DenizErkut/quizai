@@ -5,7 +5,27 @@ import { useCallback, useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import LocationSelect from '@/components/LocationSelect'
 import type { LocationValue } from '@/lib/location/validate'
-import { svgDataUri } from '@/lib/open-ended-scenarios'
+import { svgDataUri, FIGURE_IMAGE_MAX_CHARS } from '@/lib/open-ended-scenarios'
+
+/** Yüklenen görseli kabul sınırına (FIGURE_IMAGE_MAX_CHARS) sığacak biçimde PNG/JPEG data URL'ine çevirir; sığmazsa null. */
+async function imageToFigure(file: File): Promise<string | null> {
+  try {
+    const bitmap = await createImageBitmap(file)
+    for (const width of [1000, 800, 600, 450]) {
+      const scale = Math.min(1, width / bitmap.width)
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale)); canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+      const ctx = canvas.getContext('2d')!
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height)
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+      const png = canvas.toDataURL('image/png')
+      if (png.length <= FIGURE_IMAGE_MAX_CHARS) return png
+      const jpeg = canvas.toDataURL('image/jpeg', 0.85)
+      if (jpeg.length <= FIGURE_IMAGE_MAX_CHARS) return jpeg
+    }
+  } catch { /* okunamayan görsel */ }
+  return null
+}
 
 type Criterion = { criterion: string; maxPoints: number; description: string }
 type Question = { title: string; objectiveCode: string; scenario: string; question: string; maxPoints: number; rubric: Criterion[]; answerKey: string; figureSvg?: string | null; figureImage?: string | null }
@@ -87,8 +107,13 @@ export default function WrittenExamManager() {
       if (!response.ok) throw new Error(data.error || 'Dosya işlenemedi.')
       setQuestions(data.questions)
       const dropped: number[] = Array.isArray(data.imageDropped) ? data.imageDropped : []
-      setWarnings([...(data.warnings || []), ...(dropped.length ? [`Şu sorulardaki şekiller çok büyük olduğu için eklenemedi: ${dropped.join(', ')}. Elle ekleyin veya sorudan çıkarın.`] : [])])
-      setMessage(`${data.questions.length} soru ayıklandı${data.imageCount ? `, ${data.imageCount} soruya şekil eklendi` : ''}. Kaydetmeden önce her soruyu, şekli ve rubriği kontrol edin.`)
+      const withFigure: number[] = Array.isArray(data.figureNumbers) ? data.figureNumbers : []
+      setWarnings([
+        ...(data.warnings || []),
+        ...(dropped.length ? [`Şu sorulardaki şekiller çok büyük olduğu için eklenemedi: ${dropped.join(', ')}. Elle ekleyin veya sorudan çıkarın.`] : []),
+        ...(data.figureFailed ? ['PDF içindeki şekiller okunamadı. Sorular eklendi; "PDF\'den şekilleri getir" ile yeniden deneyin ya da her soruya elle görsel ekleyin.'] : []),
+      ])
+      setMessage(`${data.questions.length} soru ayıklandı. ${withFigure.length ? `Şekil eklenen sorular: ${withFigure.join(', ')}. ` : 'Hiçbir soruya şekil eklenmedi. '}Tablolar şekil değil metin olarak aktarılır. Şekli olan ama eksik kalan soruya elle görsel ekleyebilirsiniz. Kaydetmeden önce her soruyu, şekli ve rubriği kontrol edin.`)
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Dosya işlenemedi.') }
     finally { setBusy(false) }
   }
@@ -105,7 +130,7 @@ export default function WrittenExamManager() {
       if (!response.ok) throw new Error(data.error || 'Şekiller alınamadı.')
       const found = new Map<number, string>((data.figures as Array<{ number: number; figureImage: string }>).map(f => [f.number, f.figureImage]))
       setQuestions(list => list.map((q, i) => found.has(i + 1) ? { ...q, figureImage: found.get(i + 1) as string, figureSvg: null } : q))
-      setMessage(`${found.size} soruya şekil eklendi. Kaydet'e basarak onaylayın.`)
+      setMessage(`Şekil eklenen sorular: ${[...found.keys()].sort((a, b) => a - b).join(', ') || 'yok'}. Eksik kalan soruya elle görsel ekleyebilirsiniz. Kaydet'e basarak onaylayın.`)
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Şekiller alınamadı.') }
     finally { setBusy(false) }
   }
@@ -223,6 +248,18 @@ export default function WrittenExamManager() {
               <button className="btn btn-ghost" onClick={() => setQuestions(list => list.filter((_, i) => i !== qi))}>Sil</button>
             </div>
             <textarea style={{ ...field, minHeight: 50 }} value={q.scenario} onChange={e => patchQuestion(qi, { scenario: e.target.value })} placeholder="Ortak bağlam / tablo (varsa)" />
+            {!(q.figureImage || q.figureSvg) && (
+              <label style={{ fontSize: 12, color: 'var(--text2)' }}>
+                Şekil / görsel ekle (isteğe bağlı):{' '}
+                <input type="file" accept="image/png,image/jpeg" onChange={async e => {
+                  const picked = e.target.files?.[0]; e.target.value = ''
+                  if (!picked) return
+                  const image = await imageToFigure(picked)
+                  if (!image) { setMessage(`${qi + 1}. soru için görsel çok büyük veya okunamadı; daha küçük bir görsel deneyin.`); return }
+                  patchQuestion(qi, { figureImage: image, figureSvg: null })
+                }} />
+              </label>
+            )}
             {(q.figureImage || q.figureSvg) && (
               <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}

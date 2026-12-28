@@ -122,3 +122,11 @@ test('"SORU 4 (15 puan)" başlıklı yazılı kitapçıkta şekil bulunur; cevap
   const result = await figuresForPages(new Uint8Array(await doc.save()), { fromPage: 0, pages: 2, lastQuestion: 0, knownNumbers: new Set([1, 2]) })
   assert.deepEqual(result.figures.map(figure => figure.questionNumber), [2])
 })
+
+test('sayfa başlığındaki "7. SINIF …" soru işareti sayılmaz; "6. Soru" sayılır', async () => {
+  const { questionMarkerNumber } = await import('../lib/booklet-figures')
+  assert.equal(questionMarkerNumber('7. SINIF FEN BİLİMLERİ'), null)
+  assert.equal(questionMarkerNumber('8. Sınıf Matematik'), null)
+  assert.equal(questionMarkerNumber('6. Soru'), 6)
+  assert.equal(questionMarkerNumber('SORU 4 (15 puan)'), 4)
+})
