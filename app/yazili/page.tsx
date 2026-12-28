@@ -44,6 +44,7 @@ export default function YaziliPage() {
   const [needsGrade, setNeedsGrade] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState('')
+  const [term, setTerm] = useState<number | null>(null)
 
   const [step, setStep] = useState<'list' | 'question' | 'feedback' | 'result' | 'paper'>('list')
   const [attemptId, setAttemptId] = useState('')
@@ -59,6 +60,11 @@ export default function YaziliPage() {
   const [paperInfo, setPaperInfo] = useState<{ expectedCode: string; sheetCode: string | null; codeMatches: boolean | null } | null>(null)
   const [paperMessage, setPaperMessage] = useState('')
   const [feedback, setFeedback] = useState<{ criteriaResults: CriteriaResult[]; overallFeedback: string; totalEarned: number } | null>(null)
+
+  // Yazılılar dönemlere göre gruplanır; yönetici hangi döneme yüklediyse o dönemin sekmesinde görünür.
+  const terms = [1, 2]
+  const activeTerm = term ?? (sets.some(item => item.term === 1) || !sets.some(item => item.term === 2) ? 1 : 2)
+  const visibleSets = sets.filter(item => item.term === activeTerm)
 
   async function call(path: string, init?: RequestInit) {
     const { data: { session } } = await supabase.auth.getSession()
@@ -191,7 +197,22 @@ export default function YaziliPage() {
           <div style={{ display: 'grid', gap: '10px' }}>
             {needsGrade && <div className="card" style={{ padding: '1rem' }}>{t('Sınıfın profilinde kayıtlı değil. Profilinden sınıfını seç.')}</div>}
             {!needsGrade && sets.length === 0 && <div className="card" style={{ padding: '1rem' }}>{t('Sınıfın için henüz yayınlanmış yazılı yok.')}</div>}
-            {sets.map(item => (
+            {sets.length > 0 && (
+              <div role="tablist" style={{ display: 'flex', gap: '8px' }}>
+                {terms.map(value => {
+                  const inTerm = sets.filter(item => item.term === value)
+                  const done = inTerm.filter(item => item.attempt?.status === 'completed').length
+                  return (
+                    <button key={value} role="tab" aria-selected={activeTerm === value} onClick={() => setTerm(value)}
+                      className={activeTerm === value ? 'btn btn-primary' : 'btn btn-ghost'} style={{ flex: 1, justifyContent: 'center' }}>
+                      {t('{term}. dönem', { term: value })} <span style={{ opacity: 0.8, fontWeight: 500 }}>({done}/{inTerm.length})</span>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+            {sets.length > 0 && visibleSets.length === 0 && <div className="card" style={{ padding: '1rem' }}>{t('Bu dönem için henüz yayınlanmış yazılı yok.')}</div>}
+            {visibleSets.map(item => (
               <div key={item.id} className="card" style={{ padding: '1rem 1.1rem', display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
                 <div style={{ flex: 1, minWidth: '200px' }}>
                   <div style={{ fontWeight: 800 }}>{item.subject}</div>
