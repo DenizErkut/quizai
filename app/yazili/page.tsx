@@ -65,6 +65,9 @@ export default function YaziliPage() {
   const terms = [1, 2]
   const activeTerm = term ?? (sets.some(item => item.term === 1) || !sets.some(item => item.term === 2) ? 1 : 2)
   const visibleSets = sets.filter(item => item.term === activeTerm)
+  // Dönemin içinde "1. yazılı", "2. yazılı" ... alt gruplarına ayrılır; grup içinde dersler alfabetik.
+  const examGroups = [...new Set(visibleSets.map(item => item.examNumber))].sort((a, b) => a - b)
+    .map(examNumber => ({ examNumber, items: visibleSets.filter(item => item.examNumber === examNumber).sort((a, b) => a.subject.localeCompare(b.subject, 'tr')) }))
 
   async function call(path: string, init?: RequestInit) {
     const { data: { session } } = await supabase.auth.getSession()
@@ -212,7 +215,10 @@ export default function YaziliPage() {
               </div>
             )}
             {sets.length > 0 && visibleSets.length === 0 && <div className="card" style={{ padding: '1rem' }}>{t('Bu dönem için henüz yayınlanmış yazılı yok.')}</div>}
-            {visibleSets.map(item => (
+            {examGroups.map(group => (
+              <div key={group.examNumber} style={{ display: 'grid', gap: '10px' }}>
+                <div style={{ fontWeight: 800, fontSize: '14px', color: 'var(--text2)', marginTop: '6px' }}>{t('{exam}. yazılı', { exam: group.examNumber })}</div>
+            {group.items.map(item => (
               <div key={item.id} className="card" style={{ padding: '1rem 1.1rem', display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
                 <div style={{ flex: 1, minWidth: '200px' }}>
                   <div style={{ fontWeight: 800 }}>{item.subject}</div>
@@ -229,6 +235,8 @@ export default function YaziliPage() {
                 ) : (
                   <button className="btn btn-primary" onClick={() => start(item)} disabled={!!busy}>{busy === item.id ? '⏳' : item.attempt ? t('Devam et →') : t('Başla →')}</button>
                 )}
+              </div>
+            ))}
               </div>
             ))}
           </div>
