@@ -168,10 +168,12 @@ export default function WrittenExamManager() {
         maxPoints: Number(q.max_points) || 0, rubric: (q.rubric as Criterion[]) || [], answerKey: String(q.answer_key || ''),
         figureSvg: q.figure_svg ? String(q.figure_svg) : null, figureImage: q.figure_image ? String(q.figure_image) : null,
       }))
-      const [{ writtenExamStudentSheetHtml, writtenExamTeacherKeyHtml, writtenSheetCode }, { printLearningDocument }] = await Promise.all([import('@/lib/written-exam-print'), import('@/lib/learning-print')])
+      const [{ writtenExamStudentSheetHtml, writtenExamTeacherKeyHtml, writtenSheetCode, attachWrittenQrs }, { printLearningDocument }] = await Promise.all([import('@/lib/written-exam-print'), import('@/lib/learning-print')])
+      const studentItems = await attachWrittenQrs(items, set.id, 'S')
+      const keyItems = withKey ? await attachWrittenQrs(items, set.id, 'T') : []
       const code = writtenSheetCode(set.id)
       const meta = `${set.grade_number}. sınıf · ${set.subject} · ${set.term}. dönem · ${set.exam_number}. yazılı`
-      await printLearningDocument(set.title, meta, writtenExamStudentSheetHtml(items, { code, meta }) + (withKey ? writtenExamTeacherKeyHtml(items, { code }) : ''))
+      await printLearningDocument(set.title, meta, writtenExamStudentSheetHtml(studentItems, { code, meta }) + (withKey ? writtenExamTeacherKeyHtml(keyItems, { code }) : ''))
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Yazdırma görünümü açılamadı.') }
     finally { setBusy(false) }
   }
