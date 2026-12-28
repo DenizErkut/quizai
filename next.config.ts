@@ -1,24 +1,23 @@
 import type { NextConfig } from 'next'
 
-// Güvenlik başlıkları. CSP iki katmanlıdır:
-//  1) `Content-Security-Policy` (ZORUNLU): yalnızca uygulamayı kırma riski olmayan yönergeler (object-src, base-uri, frame-ancestors).
-//  2) `Content-Security-Policy-Report-Only` (TAM politika): ihlaller /api/csp-report adresine gider ve Vercel günlüğünde
-//     `[csp-report]` satırları olarak birikir. Günlük bir hafta boyunca temiz kaldığında tam politika zorunlu hale getirilir
-//     (aşağıdaki `cspEnforced` içine taşınır). Üretimde Supabase özel alan adıyla (ör. auth.pratium.com) çalıştığı için
-//     Supabase kaynağı NEXT_PUBLIC_SUPABASE_URL'den türetilir; yalnızca `*.supabase.co` yazmak çağrıları engellerdi.
+// Güvenlik başlıkları. CSP ZORUNLU moddadır (`Content-Security-Policy`). İhlaller engellenir VE /api/csp-report adresine
+// raporlanır (Vercel günlüğünde `[csp-report]` satırları, `"disposition":"enforce"`); bir sayfa/özellik bozulursa önce oraya bakın.
+// Üretimde Supabase özel alan adıyla (ör. auth.pratium.com) çalıştığı için Supabase kaynağı NEXT_PUBLIC_SUPABASE_URL'den
+// türetilir; yalnızca `*.supabase.co` yazmak çağrıları engellerdi. Yeni bir dış servis eklerken ilgili yönergeye buradan eklenmelidir.
 const supabaseOrigin = (() => {
   try { return new URL(process.env.NEXT_PUBLIC_SUPABASE_URL || '').origin } catch { return '' }
 })()
 const supabaseSources = supabaseOrigin ? [supabaseOrigin] : []
 const supabaseWsSources = supabaseOrigin ? [supabaseOrigin.replace(/^http/, 'ws')] : []
 
-const cspReportOnly = [
+const csp = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://www.paytr.com",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   ["img-src 'self' data: blob: https://*.supabase.co", ...supabaseSources, 'https://lh3.googleusercontent.com https://www.googletagmanager.com https://*.google-analytics.com https://api.qrserver.com'].join(' '),
-  ["media-src 'self' blob: https://*.supabase.co", ...supabaseSources].join(' '),
+  // data: => lib/coach-audio.ts iPhone'da <audio> kilidini açmak için küçük bir data:audio/wav kullanır.
+  ["media-src 'self' blob: data: https://*.supabase.co", ...supabaseSources].join(' '),
   ["connect-src 'self' https://*.supabase.co wss://*.supabase.co", ...supabaseSources, ...supabaseWsSources, 'https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com'].join(' '),
   "frame-src 'self' https://www.paytr.com",
   "form-action 'self' https://www.paytr.com",
@@ -29,17 +28,13 @@ const cspReportOnly = [
   'report-to csp-endpoint',
 ].join('; ')
 
-// Zorunlu katman: yalnızca kırma riski olmayan yönergeler (X-Frame-Options ile aynı yönde, ek olarak object/base kısıtı).
-const cspEnforced = ["object-src 'none'", "base-uri 'self'", "frame-ancestors 'self'"].join('; ')
-
 const securityHeaders = [
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
   { key: 'Permissions-Policy', value: 'camera=(self), microphone=(self), geolocation=()' },
   { key: 'Strict-Transport-Security', value: 'max-age=31536000' },
-  { key: 'Content-Security-Policy', value: cspEnforced },
-  { key: 'Content-Security-Policy-Report-Only', value: cspReportOnly },
+  { key: 'Content-Security-Policy', value: csp },
   { key: 'Reporting-Endpoints', value: 'csp-endpoint="/api/csp-report"' },
 ]
 

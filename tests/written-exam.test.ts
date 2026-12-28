@@ -68,6 +68,20 @@ test('print helpers: table html, lines and code', () => {
   assert.match(html, /ABCD1234/)
 })
 
+test('yazılı öğrenci kâğıdı: PDF şekli (PNG) ve SVG şekli soru metninden önce basılır; şekilsiz soruda <img> yok', () => {
+  const png = 'data:image/png;base64,iVBORw0KGgo='
+  const withPng = writtenExamStudentSheetHtml([{ position: 4, title: '', scenario: 'Bağlam', question: 'Soru metni', maxPoints: 14, figureImage: png }], { code: 'X', meta: 'm' })
+  assert.match(withPng, /<img [^>]*src="data:image\/png;base64,iVBORw0KGgo="/)
+  assert.ok(withPng.indexOf('<img') < withPng.indexOf('Soru metni'))
+  const withSvg = writtenExamStudentSheetHtml([{ position: 1, title: '', scenario: '', question: 'S', maxPoints: 5, figureSvg: '<svg xmlns="http://www.w3.org/2000/svg"></svg>' }], { code: 'X', meta: 'm' })
+  assert.match(withSvg, /<img [^>]*src="data:image\/svg\+xml/)
+  const none = writtenExamStudentSheetHtml([{ position: 1, title: '', scenario: '', question: 'S', maxPoints: 5 }], { code: 'X', meta: 'm' })
+  assert.doesNotMatch(none, /<img/)
+  // script içeren data URL kabul edilmez
+  const bad = writtenExamStudentSheetHtml([{ position: 1, title: '', scenario: '', question: 'S', maxPoints: 5, figureImage: 'javascript:alert(1)' }], { code: 'X', meta: 'm' })
+  assert.doesNotMatch(bad, /<img/)
+})
+
 import { stripMissingFigureNote } from '../lib/written-exam'
 
 test('stripMissingFigureNote eksik görsel notunu temizler', () => {
@@ -81,4 +95,16 @@ test('validateQuestions geçerli PNG şeklini korur, geçersizi atar', () => {
   assert.ok(good.ok && good.questions[0].figureImage?.startsWith('data:image/png'))
   const bad = validateQuestions([{ ...base, figureImage: 'javascript:alert(1)' }])
   assert.ok(bad.ok && !bad.questions[0].figureImage)
+})
+
+import { questionPrintHtml } from '../lib/learning-print'
+import { printFigure } from '../lib/open-ended-print'
+
+test('yazdırma yolları şekli korur: test kitapçığı (svg), açık uçlu (PNG/SVG)', () => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg"><image href="data:image/png;base64,AAAA"/></svg>'
+  assert.match(questionPrintHtml([{ q: 'Şekle göre?', opts: ['A', 'B'], svg }]), /<img alt="Soru görseli" src="data:image\/svg\+xml/)
+  assert.doesNotMatch(questionPrintHtml([{ q: 'Şekilsiz', opts: ['A', 'B'] }]), /<img/)
+  assert.match(printFigure({ figureImage: 'data:image/jpeg;base64,/9j/' }), /<img/)
+  assert.match(printFigure({ figureSvg: svg }), /<img/)
+  assert.equal(printFigure({}), '')
 })
