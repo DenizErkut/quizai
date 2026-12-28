@@ -32,7 +32,7 @@ test('questions with a figure print it as an image (scripts in svg never run)', 
   const html = questionPrintHtml([{ q: 'Grafiğe göre?', opts: ['a', 'b'], svg: '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><circle r="3"/></svg>' }])
   assert.match(html, /<img alt="Soru görseli" src="data:image\/svg\+xml/)
   assert.doesNotMatch(html, /<script>/)
-  assert.equal(questionPrintHtml([{ q: 'Şekilsiz', svg: 'not svg' }]).includes('<img'), false)
+  assert.equal(questionPrintHtml([{ q: 'Şekilsiz', svg: 'not svg' }]).includes('alt="Soru görseli"'), false)
 })
 
 import { answerKeyHtml, answerKeyText } from '../lib/learning-print'

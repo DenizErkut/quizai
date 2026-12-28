@@ -103,7 +103,7 @@ import { printFigure } from '../lib/open-ended-print'
 test('yazdırma yolları şekli korur: test kitapçığı (svg), açık uçlu (PNG/SVG)', () => {
   const svg = '<svg xmlns="http://www.w3.org/2000/svg"><image href="data:image/png;base64,AAAA"/></svg>'
   assert.match(questionPrintHtml([{ q: 'Şekle göre?', opts: ['A', 'B'], svg }]), /<img alt="Soru görseli" src="data:image\/svg\+xml/)
-  assert.doesNotMatch(questionPrintHtml([{ q: 'Şekilsiz', opts: ['A', 'B'] }]), /<img/)
+  assert.doesNotMatch(questionPrintHtml([{ q: 'Şekilsiz', opts: ['A', 'B'] }]), /alt="Soru görseli"/)
   assert.match(printFigure({ figureImage: 'data:image/jpeg;base64,/9j/' }), /<img/)
   assert.match(printFigure({ figureSvg: svg }), /<img/)
   assert.equal(printFigure({}), '')
@@ -129,4 +129,20 @@ test('belge QR kodu deterministik; sayfaya özel QR taşıyan dökümde yinelene
   assert.notEqual(documentCode('Test', 'a'), documentCode('Test', 'b'))
   assert.match(documentCode('Test', 'a'), /^[0-9A-F]{8}$/)
   assert.equal(hasPerPageQr('<p>düz</p>'), false)
+})
+
+import { answerKeyHtml, fillQuestionPageQrs, parseQuestionPageQr, questionPageQrPayload } from '../lib/learning-print'
+
+test('test kitapçığı: her soru kendi sayfa bölümünde ve sayfaya özel QR yer tutucusu ile gelir; QR yükü gidiş-dönüş', async () => {
+  const qs = [{ q: 'S1', opts: ['A', 'B'] }, { q: 'S2', opts: ['A', 'B'] }, { q: 'S3', opts: ['A', 'B'] }]
+  const html = questionPrintHtml(qs) + answerKeyHtml(qs.map(q => ({ ...q, ans: 0 })))
+  assert.equal((html.match(/class="print-question print-qpage"/g) || []).length, 3)
+  assert.equal(hasPerPageQr(html), true)
+  const filled = await fillQuestionPageQrs('Başlık', 'Alt', html)
+  assert.equal((filled.match(/<img class="qp-qr" alt="QR" src="data:image\/png;base64,/g) || []).length, 4)   // 3 soru + anahtar
+  assert.doesNotMatch(filled, /data-qn=/)
+  const code = documentCode('Başlık', 'Alt')
+  assert.deepEqual(parseQuestionPageQr(questionPageQrPayload(code, 2)), { code, page: '2' })
+  assert.deepEqual(parseQuestionPageQr(questionPageQrPayload(code, 'K')), { code, page: 'K' })
+  assert.equal(parseQuestionPageQr('PRATIUM-WY:x'), null)
 })
