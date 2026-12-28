@@ -135,10 +135,25 @@ export default function YaziliPage() {
     if (!paperSet || !paperFiles.length) return
     setBusy('paper-read'); setPaperMessage(t('Kâğıt okunuyor… (20-60 saniye sürebilir)')); setError('')
     try {
-      const images = await Promise.all(paperFiles.slice(0, 8).map(compressImage))
+      // Her sayfanın QR'ı (set + soru no) okunur: soru numarası tahmin edilmez, sayfa doğrudan sorusuna eşlenir.
+      const [{ decodeQrFromFile }, { parseWrittenQr }] = await Promise.all([import('@/lib/qr-decode'), import('@/lib/written-exam-print')])
+      const files = paperFiles.slice(0, 8)
+      let current: number | null = null
+      let foreign = 0
+      const images: Array<{ mediaType: 'image/jpeg'; data: string; position?: number }> = []
+      for (const file of files) {
+        let qr: ReturnType<typeof parseWrittenQr> = null
+        try { qr = parseWrittenQr(await decodeQrFromFile(file)) } catch { qr = null }
+        if (qr && qr.setId !== paperSet.id) { foreign++; continue }   // başka yazılının sayfası
+        if (qr && qr.kind === 'T') continue                            // öğretmen nüshası öğrenci cevabı değildir
+        if (qr) current = qr.position
+        const image = await compressImage(file)   // QR'sız sayfa (cevabın devamı) önceki sorunun sayfasına eklenir
+        images.push(current ? { ...image, position: current } : image)
+      }
+      if (!images.length) { setError(foreign ? t('Seçtiğin sayfaların QR kodu başka bir yazılıya ait. Doğru kâğıdı yükle.') : t('Kâğıt okunamadı. Daha net ve düz bir fotoğrafla tekrar dene.')); setPaperMessage(''); return }
       const { ok, data } = await call('/api/student/written-exams/paper', { method: 'POST', body: JSON.stringify({ action: 'transcribe', setId: paperSet.id, images }) })
       if (!ok) { setError(data.error || t('Kâğıt okunamadı. Daha net ve düz bir fotoğrafla tekrar dene.')); setPaperMessage(''); return }
-      setPaperAnswers(data.answers); setPaperInfo({ expectedCode: data.expectedCode, sheetCode: data.sheetCode, codeMatches: data.codeMatches }); setPaperMessage('')
+      setPaperAnswers(data.answers); setPaperInfo({ expectedCode: data.expectedCode, sheetCode: data.sheetCode, codeMatches: data.codeMatches }); setPaperMessage(foreign ? t('{n} sayfa başka bir yazılıya ait olduğu için atlandı.', { n: foreign }) : '')
     } catch { setError(t('Bağlantı hatası, tekrar dene.')); setPaperMessage('') }
     finally { setBusy('') }
   }
