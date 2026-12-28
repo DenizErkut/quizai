@@ -51,6 +51,28 @@ export function questionPrintHtml(questions: PrintableQuestion[], printOptions: 
 
 // Browser printing preserves Turkish/Unicode, accessible text and the same KaTeX
 // fonts as the screen. It avoids rasterizing formulas or silently deleting glyphs.
+/** Belge kodu: başlık + alt başlıktan türetilen 8 haneli kod (aynı döküm = aynı kod). Sayfaya özel QR taşıyan dökümler (wy-qr/oe-qr) kendi QR'ını kullanır. */
+export const DOC_QR_PREFIX = 'PRATIUM-DOC:'
+export function documentCode(title: string, subtitle: string): string {
+  let hash = 2166136261
+  for (const char of `${title}|${subtitle}`) { hash ^= char.codePointAt(0) || 0; hash = Math.imul(hash, 16777619) >>> 0 }
+  return hash.toString(16).padStart(8, '0').toUpperCase()
+}
+export function hasPerPageQr(content: string): boolean { return /class="(?:wy|oe)-qr"/.test(content) }
+
+/** Her yazdırılan sayfanın üstünde yinelenen (tablo başlığı) belge QR'ı: kâğıt, sayfa fotoğrafından belgeye eşlenir. */
+async function pageQrHeader(title: string, subtitle: string, content: string): Promise<{ css: string; head: string; open: string; close: string }> {
+  if (hasPerPageQr(content)) return { css: '', head: '', open: '', close: '' }
+  const code = documentCode(title, subtitle)
+  const QRCode = (await import('qrcode')).default
+  const dataUrl = await QRCode.toDataURL(`${DOC_QR_PREFIX}${code}`, { width: 200, margin: 1 })
+  return {
+    css: 'table.pq-wrap{width:100%;border-collapse:collapse}table.pq-wrap>thead>tr>td,table.pq-wrap>tbody>tr>td{padding:0;border:0}.pq-head{display:flex;justify-content:flex-end;align-items:center;gap:6pt;height:13mm;font-size:8pt;color:#555;margin-bottom:3mm}.pq-head img{width:13mm;height:13mm}',
+    head: `<thead><tr><td><div class="pq-head"><span>Belge kodu: <strong>${code}</strong></span><img alt="QR" src="${dataUrl}"></div></td></tr></thead>`,
+    open: '<table class="pq-wrap">', close: '</table>',
+  }
+}
+
 export async function printLearningDocument(title: string, subtitle: string, content: string, options: { studentLine?: boolean } = {}): Promise<void> {
   const frame = document.createElement('iframe')
   frame.title = 'Pratium PDF yazdırma görünümü'
@@ -60,9 +82,10 @@ export async function printLearningDocument(title: string, subtitle: string, con
   const win = frame.contentWindow
   if (!doc || !win) { frame.remove(); throw new Error('Yazdırma görünümü açılamadı.') }
   try {
+    const pageQr = await pageQrHeader(title, subtitle, content)
     const styles = Array.from(document.querySelectorAll('link[rel="stylesheet"], style')).map(node => node.outerHTML).join('')
     doc.open()
-    doc.write(`<!doctype html><html lang="tr"><head><meta charset="utf-8"><base href="${escapePrintText(location.origin + '/')}"><title>${escapePrintText(title)}</title>${styles}<style>@page{size:A4;margin:18mm}html,body{background:white!important;color:#172033!important;font:12pt Arial,sans-serif!important;margin:0!important;padding:0!important}h1{font-size:22pt;margin:0 0 8pt}h2,.print-question h2{font:600 12pt Arial,sans-serif!important;line-height:1.6!important;margin:0 0 4pt!important;white-space:pre-wrap}p,li{line-height:1.7;white-space:pre-wrap}ul{list-style:none;padding-left:12pt}li{margin:6pt 0}.print-question{margin:14pt 0;break-inside:avoid}footer{font-size:8pt;color:#666;margin-top:6pt}.print-passage{padding:10pt;border:1px solid #bbb;white-space:pre-wrap}table{border-collapse:collapse;width:100%;margin:10pt 0}td,th{border:1px solid #bbb;padding:8pt}.katex{color:#172033!important}.katex-display{margin:8pt 0}*{print-color-adjust:exact}@media print{html body *{visibility:visible!important}html body{position:static!important}}</style></head><body><h1>${printableMath(title)}</h1><p>${printableMath(subtitle)}</p>${options.studentLine === false ? '' : '<p>Ad Soyad: ................................................. Tarih: ........................</p>'}${content}<footer>Pratium · pratium.com</footer></body></html>`)
+    doc.write(`<!doctype html><html lang="tr"><head><meta charset="utf-8"><base href="${escapePrintText(location.origin + '/')}"><title>${escapePrintText(title)}</title>${styles}<style>@page{size:A4;margin:18mm}html,body{background:white!important;color:#172033!important;font:12pt Arial,sans-serif!important;margin:0!important;padding:0!important}h1{font-size:22pt;margin:0 0 8pt}h2,.print-question h2{font:600 12pt Arial,sans-serif!important;line-height:1.6!important;margin:0 0 4pt!important;white-space:pre-wrap}p,li{line-height:1.7;white-space:pre-wrap}ul{list-style:none;padding-left:12pt}li{margin:6pt 0}.print-question{margin:14pt 0;break-inside:avoid}footer{font-size:8pt;color:#666;margin-top:6pt}.print-passage{padding:10pt;border:1px solid #bbb;white-space:pre-wrap}table{border-collapse:collapse;width:100%;margin:10pt 0}td,th{border:1px solid #bbb;padding:8pt}.katex{color:#172033!important}.katex-display{margin:8pt 0}*{print-color-adjust:exact}${pageQr.css}@media print{html body *{visibility:visible!important}html body{position:static!important}}</style></head><body>${pageQr.open}${pageQr.head}${pageQr.head ? '<tbody><tr><td>' : ''}<h1>${printableMath(title)}</h1><p>${printableMath(subtitle)}</p>${options.studentLine === false ? '' : '<p>Ad Soyad: ................................................. Tarih: ........................</p>'}${content}<footer>Pratium · pratium.com</footer>${pageQr.head ? '</td></tr></tbody>' : ''}${pageQr.close}</body></html>`)
     doc.close()
     await Promise.all(Array.from(doc.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')).map(link => link.sheet ? Promise.resolve() : new Promise<void>(resolve => { link.onload = () => resolve(); link.onerror = () => resolve(); setTimeout(resolve, 5000) })))
     await doc.fonts.ready

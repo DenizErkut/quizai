@@ -120,9 +120,9 @@ export default function YaziliPage() {
     try {
       const { ok, data } = await call('/api/student/written-exams', { method: 'POST', body: JSON.stringify({ action: 'sheet', setId: item.id }) })
       if (!ok) { setError(data.error || t('Yazdırma görünümü açılamadı.')); return }
-      const [{ writtenExamStudentSheetHtml, writtenSheetCode }, { printLearningDocument }] = await Promise.all([import('@/lib/written-exam-print'), import('@/lib/learning-print')])
+      const [{ writtenExamStudentSheetHtml, writtenSheetCode, attachWrittenQrs }, { printLearningDocument }] = await Promise.all([import('@/lib/written-exam-print'), import('@/lib/learning-print')])
       const meta = `${data.gradeNumber}. sınıf · ${data.subject} · ${data.term}. dönem · ${data.examNumber}. yazılı`
-      await printLearningDocument(data.title, meta, writtenExamStudentSheetHtml(data.questions, { code: writtenSheetCode(item.id), meta }))
+      await printLearningDocument(data.title, meta, writtenExamStudentSheetHtml(await attachWrittenQrs(data.questions, item.id, 'S'), { code: writtenSheetCode(item.id), meta }))
     } catch { setError(t('Yazdırma görünümü açılamadı.')) }
     finally { setBusy('') }
   }

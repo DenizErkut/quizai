@@ -108,3 +108,25 @@ test('yazdırma yolları şekli korur: test kitapçığı (svg), açık uçlu (P
   assert.match(printFigure({ figureSvg: svg }), /<img/)
   assert.equal(printFigure({}), '')
 })
+
+import { attachWrittenQrs, parseWrittenQr, writtenQrPayload } from '../lib/written-exam-print'
+import { documentCode, hasPerPageQr } from '../lib/learning-print'
+
+test('yazılı QR: yük biçimi gidiş-dönüş, her soru ayrı sayfada ve kendi QR\'ı ile basılır', async () => {
+  const setId = '1d9b3b33-0000-4000-8000-000000000000'
+  assert.deepEqual(parseWrittenQr(writtenQrPayload(setId, 3, 'T')), { setId, position: 3, kind: 'T' })
+  assert.equal(parseWrittenQr('PRATIUM-OE:x'), null)
+  const qs = await attachWrittenQrs([{ position: 1, title: '', scenario: '', question: 'A', maxPoints: 5 }, { position: 2, title: '', scenario: '', question: 'B', maxPoints: 5 }], setId)
+  assert.notEqual(qs[0].qrDataUrl, qs[1].qrDataUrl)
+  const html = writtenExamStudentSheetHtml(qs, { code: 'X', meta: 'm' })
+  assert.equal((html.match(/class="wy-qr"/g) || []).length, 2)
+  assert.equal((html.match(/<section class="wy-question">/g) || []).length, 2)
+  assert.equal(hasPerPageQr(html), true)
+})
+
+test('belge QR kodu deterministik; sayfaya özel QR taşıyan dökümde yinelenen başlık eklenmez', () => {
+  assert.equal(documentCode('Test', 'a'), documentCode('Test', 'a'))
+  assert.notEqual(documentCode('Test', 'a'), documentCode('Test', 'b'))
+  assert.match(documentCode('Test', 'a'), /^[0-9A-F]{8}$/)
+  assert.equal(hasPerPageQr('<p>düz</p>'), false)
+})
